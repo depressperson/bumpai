@@ -30,7 +30,7 @@ export default function LandingPage({
   return (
     <div className="min-h-screen bg-paper-grid text-[#141210]">
       {/* Sticky Minimal Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E2DBD0]/80 bg-[#F7F4EE]/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#E2DBD0] bg-[#F7F4EE]">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <div className="flex items-center gap-3">
             <BumpLogo size={34} />
@@ -168,10 +168,7 @@ export default function LandingPage({
             <div className="tactile-card relative overflow-hidden rounded-3xl p-5 sm:p-6">
               <div className="mb-4 flex items-center justify-between border-b border-[#EFEAE0] pb-3.5">
                 <div className="flex items-center gap-2">
-                  <span className="relative flex h-2.5 w-2.5">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#E5482E] opacity-75" />
-                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#E5482E]" />
-                  </span>
+                  <span className="inline-flex h-2.5 w-2.5 rounded-full bg-[#E5482E]" />
                   <span className="text-xs font-bold tracking-wide text-[#141210]">
                     {t.liveCardTitle}
                   </span>

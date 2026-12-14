@@ -131,6 +131,7 @@ export default function App() {
   }, [page, messages.length]);
 
   useEffect(() => {
+    if (page !== 'workspace') return;
     const es = new EventSource('/api/events');
 
     es.addEventListener('room_message', (e) => {
@@ -185,7 +186,7 @@ export default function App() {
     });
 
     return () => es.close();
-  }, []);
+  }, [page]);
 
   async function handleSendMessage(e) {
     e.preventDefault();
@@ -481,7 +482,7 @@ export default function App() {
 
           {/* CENTER MAIN SALON */}
           <main className="flex flex-1 flex-col min-w-0 bg-[#F7F4EE]">
-            <header className="flex items-center justify-between gap-4 border-b border-[#E2DBD0] bg-white/90 px-6 py-4 backdrop-blur">
+            <header className="flex items-center justify-between gap-4 border-b border-[#E2DBD0] bg-white px-6 py-4">
               {activeView.type === 'room' && displayActiveRoom ? (
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
