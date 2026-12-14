@@ -10,7 +10,7 @@ Set-Location $PSScriptRoot
 
 $localCfg = Join-Path $PSScriptRoot ".deploy.local.json"
 if (Test-Path $localCfg) {
-  $cfg = Get-Content $localCfg -Raw | ConvertFrom-Json
+  $cfg = Get-Content $localCfg -Raw -Encoding UTF8 | ConvertFrom-Json
   if (-not $ServerHost) { $ServerHost = $cfg.ServerHost }
   if (-not $ServerUser) { $ServerUser = $cfg.ServerUser }
   if (-not $RemoteDir) { $RemoteDir = $cfg.RemoteDir }
