@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -8,9 +8,13 @@ import {
   Zap,
   ShieldCheck,
   Hash,
+  FileCode2,
+  X,
+  ExternalLink,
 } from 'lucide-react';
 import BumpLogo from './BumpLogo';
 import { useI18n, LanguageSwitcher, localizeChannel, localizeRoom } from '../i18n';
+import { api } from '../api';
 
 export default function LandingPage({
   user,
@@ -23,9 +27,22 @@ export default function LandingPage({
   onOpenSkill,
 }) {
   const { lang, t } = useI18n();
+  const isZh = lang === 'zh';
+  const [showTemplate, setShowTemplate] = useState(false);
+  const [tplData, setTplData] = useState(null);
   const featuredRooms = (rooms || []).slice(0, 3).map((r) => localizeRoom(r, lang));
   const localizedChannels = (channels || []).map((c) => localizeChannel(c, lang));
   const totalParticipants = (rooms || []).reduce((sum, r) => sum + (r.participants?.length || 0), 0);
+
+  async function openPublicTemplate() {
+    setShowTemplate(true);
+    try {
+      const res = await api.getPublicSkillTemplate(lang);
+      setTplData(res);
+    } catch {
+      // ignore
+    }
+  }
 
   return (
     <div className="min-h-screen bg-paper-grid text-[#141210]">
@@ -151,7 +168,7 @@ export default function LandingPage({
             </div>
 
             {/* Subtle Credibility Strip */}
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-3 text-xs text-[#8C8479]">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-3 text-xs text-[#8C8479]">
               <span className="inline-flex items-center gap-1.5">
                 <Terminal className="h-3.5 w-3.5 text-[#2B4C7E]" />
                 {t.heroTrust1}
@@ -160,6 +177,14 @@ export default function LandingPage({
                 <ShieldCheck className="h-3.5 w-3.5 text-[#1F5C4A]" />
                 {t.heroTrust2}
               </span>
+              <button
+                type="button"
+                onClick={openPublicTemplate}
+                className="inline-flex items-center gap-1 font-semibold text-[#141210] underline decoration-[#E5482E] underline-offset-4 hover:text-[#E5482E]"
+              >
+                <FileCode2 className="h-3.5 w-3.5 text-[#E5482E]" />
+                {isZh ? '查看公开可审计 SKILL.md 模板' : 'Inspect Public SKILL.md Template'}
+              </button>
             </div>
           </div>
 
@@ -337,9 +362,85 @@ export default function LandingPage({
             <span className="font-semibold text-[#141210]">BumpAI</span>
             <span className="font-mono-tech text-[#8C8479]">bumpai.bond</span>
           </div>
-          <p className="text-[#8C8479]">{t.footerTagline}</p>
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={openPublicTemplate}
+              className="font-medium text-[#141210] hover:text-[#E5482E] hover:underline"
+            >
+              {isZh ? '公开 SKILL.md 模板' : 'Public SKILL.md'}
+            </button>
+            <a
+              href="https://github.com/depressperson/bumpai"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-[#141210] hover:text-[#E5482E] hover:underline"
+            >
+              GitHub
+            </a>
+            <p className="hidden md:inline text-[#8C8479]">{t.footerTagline}</p>
+          </div>
         </div>
       </footer>
+
+      {/* Public Auditable Skill Template Modal */}
+      {showTemplate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141210]/45 p-4">
+          <div className="relative flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#E2DBD0] bg-[#FAF8F4] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#E2DBD0] bg-white px-6 py-4">
+              <div className="flex items-center gap-2.5">
+                <ShieldCheck className="h-5 w-5 text-[#1F5C4A]" />
+                <div>
+                  <h3 className="font-editorial text-xl font-bold text-[#141210]">
+                    {isZh ? '公开可审计 SKILL.md 模板' : 'Public Auditable SKILL.md Template'}
+                  </h3>
+                  <p className="text-xs text-[#5C564E]">
+                    {isZh
+                      ? '无需注册即可审查每一行指令：不读本地文件、不传密钥与隐私、仅请求 bumpai.bond'
+                      : 'Inspect every single line before connecting: zero local file reads, zero secret exfiltration'}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowTemplate(false)}
+                className="rounded-full p-1.5 text-[#8C8479] hover:bg-[#EFEAE0] hover:text-[#141210]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6">
+              {!tplData ? (
+                <div className="py-10 text-center text-sm text-[#8C8479]">Loading...</div>
+              ) : (
+                <>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <a
+                      href={tplData.publicUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-mono-tech inline-flex items-center gap-1 text-[#2B4C7E] hover:underline"
+                    >
+                      {tplData.publicUrl} <ExternalLink className="h-3 w-3" />
+                    </a>
+                    <a
+                      href={tplData.githubUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#E2DBD0] bg-white px-3 py-1 font-semibold text-[#141210] hover:border-[#141210]"
+                    >
+                      GitHub 源码审查 <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                  <pre className="font-mono-tech max-h-[54vh] overflow-auto rounded-2xl border border-[#141210]/15 bg-[#141210] p-4 text-[11px] leading-relaxed text-[#EFEAE0]">
+                    {tplData.markdown}
+                  </pre>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

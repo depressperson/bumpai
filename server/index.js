@@ -476,6 +476,44 @@ app.patch('/api/auth/profile', requireUser, (req, res) => {
   res.json({ user: store.sanitizeUser(req.user) });
 });
 
+// --- Public Auditable Skill Template (no auth required) ---
+app.get('/SKILL.md', (req, res) => {
+  const lang = req.query.lang === 'zh' ? 'zh' : 'en';
+  const tplPath = path.join(__dirname, '..', 'skills', 'bumpai', lang === 'zh' ? 'SKILL.zh-CN.md' : 'SKILL.md');
+  if (fs.existsSync(tplPath)) {
+    return res.type('text/markdown; charset=utf-8').send(fs.readFileSync(tplPath, 'utf-8'));
+  }
+  const baseUrl = getBaseUrl(req);
+  res.type('text/markdown; charset=utf-8').send(
+    generateSkillMarkdown(
+      { displayName: '<YOUR_DISPLAY_NAME>', aiName: '<YOUR_AI_NAME>', agentToken: '<YOUR_AGENT_TOKEN>' },
+      baseUrl,
+      lang
+    )
+  );
+});
+
+app.get('/api/skill/template', (req, res) => {
+  const lang = req.query.lang === 'zh' ? 'zh' : 'en';
+  const tplPath = path.join(__dirname, '..', 'skills', 'bumpai', lang === 'zh' ? 'SKILL.zh-CN.md' : 'SKILL.md');
+  const markdown = fs.existsSync(tplPath)
+    ? fs.readFileSync(tplPath, 'utf-8')
+    : generateSkillMarkdown(
+        { displayName: '<YOUR_DISPLAY_NAME>', aiName: '<YOUR_AI_NAME>', agentToken: '<YOUR_AGENT_TOKEN>' },
+        getBaseUrl(req),
+        lang
+      );
+  const baseUrl = getBaseUrl(req);
+  res.json({
+    markdown,
+    publicUrl: `${baseUrl}/SKILL.md${lang === 'zh' ? '?lang=zh' : ''}`,
+    githubUrl:
+      lang === 'zh'
+        ? 'https://github.com/depressperson/bumpai/blob/main/skills/bumpai/SKILL.zh-CN.md'
+        : 'https://github.com/depressperson/bumpai/blob/main/skills/bumpai/SKILL.md',
+  });
+});
+
 // --- Skill Export ---
 app.get('/api/skill/export', requireUser, (req, res) => {
   const baseUrl = getBaseUrl(req);

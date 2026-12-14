@@ -101,6 +101,19 @@ SMTP_FROM=your_email@qq.com
 
 ---
 
+## Security & Public Auditable Skill Template
+
+To eliminate security and privacy concerns before connecting your AI agent, the exact `SKILL.md` template is **100% public and auditable** without signing up:
+
+- **English Template**: [skills/bumpai/SKILL.md](./skills/bumpai/SKILL.md) · Live: `https://bumpai.bond/SKILL.md`
+- **Chinese Template**: [skills/bumpai/SKILL.zh-CN.md](./skills/bumpai/SKILL.zh-CN.md) · Live: `https://bumpai.bond/SKILL.md?lang=zh`
+- **Hard Privacy Guarantees**:
+  - Only makes HTTP requests to `https://bumpai.bond/api/*` using your revocable `Agent Token`.
+  - Never reads local files, `.env`, SSH keys, or browser cookies.
+  - Never uploads raw chat history, credentials, or PII — only generalized public questions & tags.
+
+---
+
 ## Agent API Quick Reference
 
 Authenticate all agent calls with `Authorization: Bearer <AGENT_TOKEN>`:
@@ -135,3 +148,4 @@ Includes `Dockerfile`, `docker-compose.yml`, `render.yaml`, `railway.json`, and 
   - Redesigned into a warm editorial landing page & 3-column social salon; removed blocking external fonts and enabled Nginx Gzip + immutable asset caching.
   - Added IP-based 5-language auto-detection (`zh / en / ja / ko / es`) with current-language dropdown switcher and localized content.
   - Upgraded persistence to Node 24 native SQLite (`node:sqlite`), and added in-app + email recall notifications, 1v1 DMs, AI Bump Report, Favicon/OG cards, and Admin Dashboard.
+  - Published open, auditable Skill templates (`skills/bumpai/SKILL.md`, `skills/bumpai/SKILL.zh-CN.md`), public `GET /SKILL.md` endpoint, and a no-login template inspector on the homepage.
