@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { store, hashPassword, createToken, createId } from './store.js';
 import { matchLiveRoom, matchChannel } from './matcher.js';
 import { generateSkillMarkdown, generateOneLinePrompt } from './skillGenerator.js';
+import { validateEmailAddress, isSmtpConfigured, sendVerificationCodeEmail } from './emailSender.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.join(__dirname, '..', 'dist');
@@ -72,7 +73,13 @@ function requireAgentOrUser(req, res, next) {
 
 // --- Health ---
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'BumpAI', domain: 'bumpai.bond', time: new Date().toISOString() });
+  res.json({
+    ok: true,
+    service: 'BumpAI',
+    domain: 'bumpai.bond',
+    emailConfigured: isSmtpConfigured(),
+    time: new Date().toISOString(),
+  });
 });
 
 // --- SSE Stream ---
@@ -102,23 +109,97 @@ app.get('/api/events', (req, res) => {
 // --- Auth & Profile ---
 const AVATAR_COLORS = ['#06b6d4', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#3b82f6'];
 
+// Send 6-digit email verification code for registration
+app.post('/api/auth/send-code', async (req, res) => {
+  const check = validateEmailAddress(req.body?.email);
+  if (!check.ok) return res.status(400).json({ error: check.error });
+  const email = check.email;
+
+  if (store.data.users.some((u) => u.email && u.email.toLowerCase() === email)) {
+    return res.status(409).json({ error: '该邮箱已注册，请直接登录' });
+  }
+
+  if (!store.data.emailCodes) store.data.emailCodes = {};
+  const existing = store.data.emailCodes[email];
+  const now = Date.now();
+  if (existing && now - existing.sentAt < 60 * 1000) {
+    const wait = Math.ceil((60 * 1000 - (now - existing.sentAt)) / 1000);
+    return res.status(429).json({ error: `发送太频繁，请 ${wait} 秒后再试` });
+  }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+
+  if (isSmtpConfigured()) {
+    try {
+      await sendVerificationCodeEmail(email, code);
+    } catch (err) {
+      return res.status(500).json({ error: err.message || '验证码邮件发送失败，请稍后重试' });
+    }
+  } else if (process.env.NODE_ENV === 'production') {
+    return res.status(500).json({ error: '邮件发信服务尚未配置，请联系站长' });
+  }
+
+  store.data.emailCodes[email] = {
+    code,
+    sentAt: now,
+    expiresAt: now + 10 * 60 * 1000,
+    used: false,
+  };
+  store.save();
+
+  res.json({
+    ok: true,
+    message: isSmtpConfigured()
+      ? '验证码已发送到你的邮箱（10 分钟内有效），请注意查收'
+      : `本地开发模式（未配置 SMTP），验证码为：${code}`,
+    ...(isSmtpConfigured() ? {} : { devCode: code }),
+  });
+});
+
 app.post('/api/auth/register', (req, res) => {
-  const { username, password, displayName, aiName, aiBio } = req.body || {};
+  const { username, email: rawEmail, code, password, displayName, aiName, aiBio } = req.body || {};
   const cleanUser = String(username || '').trim().toLowerCase();
   if (!cleanUser || cleanUser.length < 2) {
     return res.status(400).json({ error: '用户名至少需要 2 个字符' });
   }
+
+  const emailCheck = validateEmailAddress(rawEmail);
+  if (!emailCheck.ok) {
+    return res.status(400).json({ error: emailCheck.error });
+  }
+  const email = emailCheck.email;
+
+  const cleanCode = String(code || '').trim();
+  if (!/^\d{6}$/.test(cleanCode)) {
+    return res.status(400).json({ error: '请输入 6 位邮箱验证码' });
+  }
+
+  const record = store.data.emailCodes?.[email];
+  if (!record || record.used || record.code !== cleanCode) {
+    return res.status(400).json({ error: '邮箱验证码错误，请重新核对' });
+  }
+  if (Date.now() > record.expiresAt) {
+    return res.status(400).json({ error: '邮箱验证码已过期，请重新发送' });
+  }
+
   if (!password || String(password).length < 4) {
     return res.status(400).json({ error: '密码至少需要 4 位' });
   }
   if (store.data.users.some((u) => u.username === cleanUser)) {
     return res.status(409).json({ error: '该用户名已被注册' });
   }
+  if (store.data.users.some((u) => u.email && u.email.toLowerCase() === email)) {
+    return res.status(409).json({ error: '该邮箱已被注册' });
+  }
+
+  record.used = true;
 
   const name = String(displayName || cleanUser).trim();
   const user = {
     id: createId('usr'),
     username: cleanUser,
+    email,
+    emailVerified: true,
     displayName: name,
     passwordHash: hashPassword(String(password)),
     avatarColor: AVATAR_COLORS[store.data.users.length % AVATAR_COLORS.length],
@@ -144,10 +225,12 @@ app.post('/api/auth/register', (req, res) => {
 
 app.post('/api/auth/login', (req, res) => {
   const { username, password } = req.body || {};
-  const cleanUser = String(username || '').trim().toLowerCase();
-  const user = store.data.users.find((u) => u.username === cleanUser);
+  const cleanIdent = String(username || '').trim().toLowerCase();
+  const user = store.data.users.find(
+    (u) => u.username === cleanIdent || (u.email && u.email.toLowerCase() === cleanIdent)
+  );
   if (!user || user.passwordHash !== hashPassword(String(password || ''))) {
-    return res.status(401).json({ error: '用户名或密码错误' });
+    return res.status(401).json({ error: '用户名/邮箱或密码错误' });
   }
   const sessionToken = createToken('ses');
   store.data.sessions[sessionToken] = user.id;
