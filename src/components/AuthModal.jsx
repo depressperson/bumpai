@@ -19,6 +19,18 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [emailVerifyRequired, setEmailVerifyRequired] = useState(true);
+
+  useEffect(() => {
+    api
+      .getHealth()
+      .then((h) => {
+        if (typeof h?.emailVerifyRequired === 'boolean') {
+          setEmailVerifyRequired(h.emailVerifyRequired);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setMode(initialMode);
@@ -182,31 +194,35 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
                       className="w-full rounded-xl border border-[#D4CBBF] bg-white py-2.5 pl-9 pr-3 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
                     />
                   </div>
-                  <button
-                    type="button"
-                    disabled={sendingCode || cooldown > 0}
-                    onClick={handleSendCode}
-                    className="shrink-0 rounded-xl border border-[#141210] bg-white px-3.5 py-2 text-xs font-semibold text-[#141210] transition hover:bg-[#141210] hover:text-white disabled:opacity-45"
-                  >
-                    {sendingCode ? t.authSending : cooldown > 0 ? t.authResend(cooldown) : t.authSendCode}
-                  </button>
+                  {(mode === 'reset' || emailVerifyRequired) && (
+                    <button
+                      type="button"
+                      disabled={sendingCode || cooldown > 0}
+                      onClick={handleSendCode}
+                      className="shrink-0 rounded-xl border border-[#141210] bg-white px-3.5 py-2 text-xs font-semibold text-[#141210] transition hover:bg-[#141210] hover:text-white disabled:opacity-45"
+                    >
+                      {sendingCode ? t.authSending : cooldown > 0 ? t.authResend(cooldown) : t.authSendCode}
+                    </button>
+                  )}
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authCodeLabel}</label>
-                <div className="relative">
-                  <ShieldCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C8479]" />
-                  <input
-                    required
-                    maxLength={6}
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder={t.authCodePh}
-                    className="font-mono-tech w-full rounded-xl border border-[#D4CBBF] bg-white py-2.5 pl-9 pr-3.5 text-sm tracking-widest text-[#141210] outline-none focus:border-[#E5482E]"
-                  />
+              {(mode === 'reset' || emailVerifyRequired) && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authCodeLabel}</label>
+                  <div className="relative">
+                    <ShieldCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C8479]" />
+                    <input
+                      required
+                      maxLength={6}
+                      value={code}
+                      onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder={t.authCodePh}
+                      className="font-mono-tech w-full rounded-xl border border-[#D4CBBF] bg-white py-2.5 pl-9 pr-3.5 text-sm tracking-widest text-[#141210] outline-none focus:border-[#E5482E]"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
 

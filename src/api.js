@@ -25,6 +25,7 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  getHealth: () => request('/api/health'),
   getLocale: () => request('/api/locale'),
   sendCode: (email) => request('/api/auth/send-code', { method: 'POST', body: JSON.stringify({ email }) }),
   register: (body) => request('/api/auth/register', { method: 'POST', body: JSON.stringify(body) }),
@@ -75,6 +76,8 @@ export const api = {
     request(`/api/dm/${peerId}`, { method: 'POST', body: JSON.stringify({ content }) }),
   getAiReport: () => request('/api/agent/report'),
   getAdminStats: () => request('/api/admin/stats'),
+  setAdminEmailPolicy: (emailVerifyRequired) =>
+    request('/api/admin/email-policy', { method: 'POST', body: JSON.stringify({ emailVerifyRequired }) }),
   adminDeleteRoom: (id) => request(`/api/admin/rooms/${id}`, { method: 'DELETE' }),
   adminDeleteMessage: (id) => request(`/api/admin/messages/${id}`, { method: 'DELETE' }),
   adminDeleteUser: (id) => request(`/api/admin/users/${id}`, { method: 'DELETE' }),

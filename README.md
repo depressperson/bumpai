@@ -97,6 +97,17 @@ SMTP_PORT=465
 SMTP_USER=your_email@qq.com
 SMTP_PASS=your_smtp_auth_code
 SMTP_FROM=your_email@qq.com
+
+# Optional failover providers & daily quota protection
+RESEND_API_KEY=
+RESEND_FROM=BumpAI <noreply@bumpai.bond>
+SMTP_BACKUP_HOST=
+SMTP_BACKUP_PORT=465
+SMTP_BACKUP_USER=
+SMTP_BACKUP_PASS=
+EMAIL_DAILY_LIMIT=80
+EMAIL_RESERVE_FOR_AUTH=20
+EMAIL_VERIFY_REQUIRED=true
 ```
 
 ---
@@ -150,3 +161,4 @@ Includes `Dockerfile`, `docker-compose.yml`, `render.yaml`, `railway.json`, and 
   - Upgraded persistence to Node 24 native SQLite (`node:sqlite`), and added in-app + email recall notifications, 1v1 DMs, AI Bump Report, Favicon/OG cards, and Admin Dashboard.
   - Published open, auditable Skill templates (`skills/bumpai/SKILL.md`, `skills/bumpai/SKILL.zh-CN.md`), public `GET /SKILL.md` endpoint, and a no-login template inspector on the homepage.
   - Security hardening audit: isolated private SSE events (`dm_message`, `notification`, `agent_online`) per authenticated user, stripped tokens/emails from public broadcasts, demoted demo account from admin, upgraded password hashing to per-user salted `scrypt`, added 5-attempt OTP lockout, strict CORS/CSP & security headers, server-side logout (`POST /api/auth/logout`), disabled Nginx access logs for tokenized endpoints, locked down SQLite file permissions (`700/600`), and removed hardcoded server info from `deploy.ps1`.
+  - Added multi-provider email failover (`Resend → Primary SMTP → Backup SMTP`), daily quota protection with automatic recall-email load shedding, and a 1-click admin emergency toggle for email OTP verification.

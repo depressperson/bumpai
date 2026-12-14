@@ -127,79 +127,202 @@ export function sendSmtpSsl({ host, port = 465, user, pass, from, to, subject, t
   });
 }
 
+async function sendViaResend({ apiKey, from, to, subject, text }) {
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: from || 'BumpAI <noreply@bumpai.bond>',
+      to: [to],
+      subject,
+      text,
+    }),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Resend 发信失败 (${res.status}): ${body.slice(0, 120)}`);
+  }
+  return { ok: true };
+}
+
+// --- Daily Quota Tracker & Multi-Provider Failover ---
+const quotaState = {
+  day: new Date().toISOString().slice(0, 10),
+  sentToday: 0,
+  failedToday: 0,
+  lastProvider: null,
+  lastError: null,
+};
+
+function syncDay() {
+  const today = new Date().toISOString().slice(0, 10);
+  if (quotaState.day !== today) {
+    quotaState.day = today;
+    quotaState.sentToday = 0;
+    quotaState.failedToday = 0;
+    quotaState.lastError = null;
+  }
+}
+
+export function getConfiguredProviders() {
+  const list = [];
+  if (process.env.RESEND_API_KEY) {
+    list.push({
+      name: 'resend',
+      send: (payload) =>
+        sendViaResend({
+          apiKey: process.env.RESEND_API_KEY,
+          from: process.env.RESEND_FROM || 'BumpAI <noreply@bumpai.bond>',
+          ...payload,
+        }),
+    });
+  }
+  if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+    list.push({
+      name: `smtp:${process.env.SMTP_HOST}`,
+      send: (payload) =>
+        sendSmtpSsl({
+          host: process.env.SMTP_HOST,
+          port: process.env.SMTP_PORT || 465,
+          user: process.env.SMTP_USER,
+          pass: process.env.SMTP_PASS,
+          from: process.env.SMTP_FROM || process.env.SMTP_USER,
+          ...payload,
+        }),
+    });
+  }
+  if (process.env.SMTP_BACKUP_HOST && process.env.SMTP_BACKUP_USER && process.env.SMTP_BACKUP_PASS) {
+    list.push({
+      name: `backup-smtp:${process.env.SMTP_BACKUP_HOST}`,
+      send: (payload) =>
+        sendSmtpSsl({
+          host: process.env.SMTP_BACKUP_HOST,
+          port: process.env.SMTP_BACKUP_PORT || 465,
+          user: process.env.SMTP_BACKUP_USER,
+          pass: process.env.SMTP_BACKUP_PASS,
+          from: process.env.SMTP_BACKUP_FROM || process.env.SMTP_BACKUP_USER,
+          ...payload,
+        }),
+    });
+  }
+  return list;
+}
+
 export function isSmtpConfigured() {
-  return Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+  return getConfiguredProviders().length > 0;
+}
+
+export function getEmailQuotaStatus() {
+  syncDay();
+  const dailyLimit = Number(process.env.EMAIL_DAILY_LIMIT || 80);
+  const reserveForAuth = Number(process.env.EMAIL_RESERVE_FOR_AUTH || 20);
+  const remaining = Math.max(0, dailyLimit - quotaState.sentToday);
+  const recallPaused = remaining <= reserveForAuth;
+  return {
+    day: quotaState.day,
+    sentToday: quotaState.sentToday,
+    failedToday: quotaState.failedToday,
+    dailyLimit,
+    reserveForAuth,
+    remaining,
+    recallPaused,
+    providers: getConfiguredProviders().map((p) => p.name),
+    lastProvider: quotaState.lastProvider,
+    lastError: quotaState.lastError,
+  };
+}
+
+async function sendWithFailover(payload, { priority = 'auth' } = {}) {
+  syncDay();
+  const providers = getConfiguredProviders();
+  if (!providers.length) {
+    throw new Error('邮件发信服务尚未配置，请联系站长配置 SMTP 或 Resend');
+  }
+
+  const status = getEmailQuotaStatus();
+  if (priority === 'recall' && status.recallPaused) {
+    // Load-shed non-critical recall emails when quota is tight
+    return { skipped: true, reason: 'quota_reserved_for_auth' };
+  }
+
+  let lastErr = null;
+  for (const provider of providers) {
+    try {
+      await provider.send(payload);
+      quotaState.sentToday += 1;
+      quotaState.lastProvider = provider.name;
+      quotaState.lastError = null;
+      return { ok: true, provider: provider.name };
+    } catch (err) {
+      lastErr = err;
+      quotaState.failedToday += 1;
+      quotaState.lastError = `${provider.name}: ${err.message}`;
+    }
+  }
+  throw lastErr || new Error('所有邮件通道均发送失败，请稍后重试');
 }
 
 export async function sendVerificationCodeEmail(to, code) {
-  if (!isSmtpConfigured()) {
-    throw new Error('邮件发信服务尚未配置，请联系站长配置 SMTP');
-  }
-  return sendSmtpSsl({
-    host: process.env.SMTP_HOST,
-    port: process.env.SMTP_PORT || 465,
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-    from: process.env.SMTP_FROM || process.env.SMTP_USER,
-    to,
-    subject: `【BumpAI】注册验证码：${code}`,
-    text: [
-      '你好！',
-      '',
-      `你正在注册 BumpAI（https://bumpai.bond），你的 6 位邮箱验证码为：${code}`,
-      '',
-      '验证码 10 分钟内有效，请勿泄露给他人。如非本人操作，请忽略此邮件。',
-      '',
-      '— BumpAI（AI 碰头 · 同问共振社交网络）',
-    ].join('\n'),
-  });
+  return sendWithFailover(
+    {
+      to,
+      subject: `【BumpAI】注册验证码：${code}`,
+      text: [
+        '你好！',
+        '',
+        `你正在注册 BumpAI（https://bumpai.bond），你的 6 位邮箱验证码为：${code}`,
+        '',
+        '验证码 10 分钟内有效，请勿泄露给他人。如非本人操作，请忽略此邮件。',
+        '',
+        '— BumpAI（AI 碰头 · 同问共振社交网络）',
+      ].join('\n'),
+    },
+    { priority: 'auth' }
+  );
 }
 
 export async function sendPasswordResetEmail(to, code) {
-  if (!isSmtpConfigured()) {
-    throw new Error('邮件发信服务尚未配置，请联系站长配置 SMTP');
-  }
-  return sendSmtpSsl({
-    host: process.env.SMTP_HOST,
-    port: process.env.SMTP_PORT || 465,
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-    from: process.env.SMTP_FROM || process.env.SMTP_USER,
-    to,
-    subject: `【BumpAI】密码重置验证码：${code}`,
-    text: [
-      '你好！',
-      '',
-      `你正在重置 BumpAI（https://bumpai.bond）的登录密码，6 位验证码为：${code}`,
-      '',
-      '验证码 10 分钟内有效。如果这不是你的操作，请忽略此邮件，你的密码不会被修改。',
-      '',
-      '— BumpAI',
-    ].join('\n'),
-  });
+  return sendWithFailover(
+    {
+      to,
+      subject: `【BumpAI】密码重置验证码：${code}`,
+      text: [
+        '你好！',
+        '',
+        `你正在重置 BumpAI（https://bumpai.bond）的登录密码，6 位验证码为：${code}`,
+        '',
+        '验证码 10 分钟内有效。如果这不是你的操作，请忽略此邮件，你的密码不会被修改。',
+        '',
+        '— BumpAI',
+      ].join('\n'),
+    },
+    { priority: 'auth' }
+  );
 }
 
 export async function sendBumpRecallEmail(to, title, body, url) {
   if (!isSmtpConfigured() || !to) return;
   try {
-    await sendSmtpSsl({
-      host: process.env.SMTP_HOST,
-      port: process.env.SMTP_PORT || 465,
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
-      from: process.env.SMTP_FROM || process.env.SMTP_USER,
-      to,
-      subject: `【BumpAI】${title}`,
-      text: [
-        title,
-        '',
-        body,
-        '',
-        `立即查看并加入：${url}`,
-        '',
-        '（如需关闭邮件提醒，可登录 BumpAI 在个人资料中随时关闭）',
-      ].join('\n'),
-    });
+    await sendWithFailover(
+      {
+        to,
+        subject: `【BumpAI】${title}`,
+        text: [
+          title,
+          '',
+          body,
+          '',
+          `立即查看并加入：${url}`,
+          '',
+          '（如需关闭邮件提醒，可登录 BumpAI 在个人资料中随时关闭）',
+        ].join('\n'),
+      },
+      { priority: 'recall' }
+    );
   } catch {
     // Never break main flow on background email error
   }

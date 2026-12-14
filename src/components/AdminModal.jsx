@@ -38,6 +38,12 @@ export default function AdminModal({ onClose, onDataChanged }) {
     onDataChanged?.();
   }
 
+  async function toggleEmailVerify() {
+    if (!data) return;
+    await api.setAdminEmailPolicy(!data.emailVerifyRequired);
+    await load();
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141210]/45 p-4">
       <div className="relative flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-[#E2DBD0] bg-[#FAF8F4] shadow-2xl">
@@ -74,6 +80,38 @@ export default function AdminModal({ onClose, onDataChanged }) {
                   </div>
                 ))}
               </div>
+
+              {/* Email Quota & Emergency Bypass Panel */}
+              {data.emailQuota && (
+                <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-bold text-[#141210]">
+                        发信额度监控与紧急降级（今日 {data.emailQuota.sentToday} / {data.emailQuota.dailyLimit} 封）
+                      </div>
+                      <div className="mt-1 text-[11px] text-[#5C564E]">
+                        已配置通道：{(data.emailQuota.providers || []).join(' → ') || '未配置'} ·
+                        {data.emailQuota.recallPaused
+                          ? ' ⚠️ 额度吃紧，已自动暂停召回邮件，全部保留给验证码'
+                          : ` 剩余 ${data.emailQuota.remaining} 封（预留 ${data.emailQuota.reserveForAuth} 封给验证码）`}
+                      </div>
+                      {data.emailQuota.lastError && (
+                        <div className="mt-1 text-[11px] text-[#B8321C]">最近报错：{data.emailQuota.lastError}</div>
+                      )}
+                    </div>
+                    <button
+                      onClick={toggleEmailVerify}
+                      className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                        data.emailVerifyRequired
+                          ? 'border border-[#E5482E] bg-[#FFF6F4] text-[#E5482E] hover:bg-[#E5482E] hover:text-white'
+                          : 'bg-[#1F5C4A] text-white hover:brightness-110'
+                      }`}
+                    >
+                      {data.emailVerifyRequired ? '紧急降级：暂时免验证码注册' : '已降级 · 点击恢复邮箱验证'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="flex gap-2 border-b border-[#E2DBD0] pb-2">
                 {[

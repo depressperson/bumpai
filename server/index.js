@@ -9,6 +9,7 @@ import { generateSkillMarkdown, generateOneLinePrompt } from './skillGenerator.j
 import {
   validateEmailAddress,
   isSmtpConfigured,
+  getEmailQuotaStatus,
   sendVerificationCodeEmail,
   sendPasswordResetEmail,
   sendBumpRecallEmail,
@@ -238,6 +239,13 @@ app.get('/api/locale', async (req, res) => {
   res.json({ lang: langFromHeader(req), countryCode: null, source: 'header-fallback' });
 });
 
+function isEmailVerifyRequired() {
+  if (typeof store.data.settings?.emailVerifyRequired === 'boolean') {
+    return store.data.settings.emailVerifyRequired;
+  }
+  return process.env.EMAIL_VERIFY_REQUIRED !== 'false';
+}
+
 // --- Health ---
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -245,6 +253,7 @@ app.get('/api/health', (_req, res) => {
     service: 'BumpAI',
     domain: 'bumpai.bond',
     emailConfigured: isSmtpConfigured(),
+    emailVerifyRequired: isEmailVerifyRequired(),
     time: new Date().toISOString(),
   });
 });
@@ -340,27 +349,33 @@ app.post('/api/auth/register', authRateLimit, (req, res) => {
   }
   const email = emailCheck.email;
 
-  const cleanCode = String(code || '').trim();
-  if (!/^\d{6}$/.test(cleanCode)) {
-    return res.status(400).json({ error: '请输入 6 位邮箱验证码' });
-  }
+  const verifyRequired = isEmailVerifyRequired();
+  let verified = false;
+  if (verifyRequired) {
+    const cleanCode = String(code || '').trim();
+    if (!/^\d{6}$/.test(cleanCode)) {
+      return res.status(400).json({ error: '请输入 6 位邮箱验证码' });
+    }
 
-  const record = store.data.emailCodes?.[email];
-  if (!record || record.used) {
-    return res.status(400).json({ error: '请先获取有效的邮箱验证码' });
-  }
-  if (Date.now() > record.expiresAt) {
-    return res.status(400).json({ error: '邮箱验证码已过期，请重新发送' });
-  }
-  if ((record.attempts || 0) >= 5) {
+    const record = store.data.emailCodes?.[email];
+    if (!record || record.used) {
+      return res.status(400).json({ error: '请先获取有效的邮箱验证码' });
+    }
+    if (Date.now() > record.expiresAt) {
+      return res.status(400).json({ error: '邮箱验证码已过期，请重新发送' });
+    }
+    if ((record.attempts || 0) >= 5) {
+      record.used = true;
+      store.save();
+      return res.status(429).json({ error: '验证码错误次数过多，请重新发送新验证码' });
+    }
+    if (record.code !== cleanCode) {
+      record.attempts = (record.attempts || 0) + 1;
+      store.save();
+      return res.status(400).json({ error: '邮箱验证码错误，请重新核对' });
+    }
     record.used = true;
-    store.save();
-    return res.status(429).json({ error: '验证码错误次数过多，请重新发送新验证码' });
-  }
-  if (record.code !== cleanCode) {
-    record.attempts = (record.attempts || 0) + 1;
-    store.save();
-    return res.status(400).json({ error: '邮箱验证码错误，请重新核对' });
+    verified = true;
   }
 
   if (!password || String(password).length < 4) {
@@ -373,8 +388,6 @@ app.post('/api/auth/register', authRateLimit, (req, res) => {
     return res.status(409).json({ error: '该邮箱已被注册' });
   }
 
-  record.used = true;
-
   const name = String(displayName || cleanUser).trim();
   const isOwnerAdmin =
     process.env.SMTP_USER && email.toLowerCase() === process.env.SMTP_USER.toLowerCase();
@@ -382,7 +395,7 @@ app.post('/api/auth/register', authRateLimit, (req, res) => {
     id: createId('usr'),
     username: cleanUser,
     email,
-    emailVerified: true,
+    emailVerified: verified,
     displayName: name,
     passwordHash: hashPassword(String(password)),
     avatarColor: AVATAR_COLORS[store.data.users.length % AVATAR_COLORS.length],
@@ -1165,6 +1178,8 @@ app.get('/api/admin/stats', requireUser, requireAdmin, (_req, res) => {
       channels: store.data.channels.length,
       messages: store.data.messages.length,
     },
+    emailQuota: getEmailQuotaStatus(),
+    emailVerifyRequired: isEmailVerifyRequired(),
     users: store.data.users.map((u) => {
       const { passwordHash, agentToken, ...adminSafe } = u;
       return adminSafe;
@@ -1172,6 +1187,17 @@ app.get('/api/admin/stats', requireUser, requireAdmin, (_req, res) => {
     rooms: store.data.rooms.slice(0, 30),
     recentMessages: store.data.messages.slice(-40).reverse(),
   });
+});
+
+app.post('/api/admin/email-policy', requireUser, requireAdmin, (req, res) => {
+  const { emailVerifyRequired } = req.body || {};
+  if (typeof emailVerifyRequired !== 'boolean') {
+    return res.status(400).json({ error: 'emailVerifyRequired 必须为布尔值' });
+  }
+  if (!store.data.settings) store.data.settings = {};
+  store.data.settings.emailVerifyRequired = emailVerifyRequired;
+  store.save();
+  res.json({ ok: true, emailVerifyRequired });
 });
 
 app.delete('/api/admin/rooms/:id', requireUser, requireAdmin, (req, res) => {

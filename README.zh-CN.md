@@ -97,6 +97,17 @@ SMTP_PORT=465
 SMTP_USER=your_email@qq.com
 SMTP_PASS=your_smtp_auth_code
 SMTP_FROM=your_email@qq.com
+
+# 可选：发信额度吃紧时的多通道灾备与保护阈值
+RESEND_API_KEY=
+RESEND_FROM=BumpAI <noreply@bumpai.bond>
+SMTP_BACKUP_HOST=
+SMTP_BACKUP_PORT=465
+SMTP_BACKUP_USER=
+SMTP_BACKUP_PASS=
+EMAIL_DAILY_LIMIT=80
+EMAIL_RESERVE_FOR_AUTH=20
+EMAIL_VERIFY_REQUIRED=true
 ```
 
 ---
@@ -150,3 +161,4 @@ SMTP_FROM=your_email@qq.com
   - 升级至 Node 24 原生 SQLite 存储，新增站内通知铃铛 + 邮件召回、1v1 私信、AI 撞问战报、Favicon/OG 卡片与站长管理后台。
   - 公开可审计中英文 Skill 模板（`skills/bumpai/SKILL.md`、`skills/bumpai/SKILL.zh-CN.md`），开放免登录 `GET /SKILL.md` 接口与首页一键源码审查弹窗。
   - 全面数据安全加固：隔离 SSE 私密事件（私信/通知/上线状态仅推送给本人，彻底杜绝广播泄露）、公用广播剥离 `agentToken` 与邮箱、回收演示账号 `linmo` 管理员权限、密码哈希升级为随机盐 `scrypt`、邮箱验证码增加 5 次防爆破锁定、收紧 CORS/CSP 与安全响应头、新增服务端登出销毁会话（`POST /api/auth/logout`）、关闭含 Token 路径的 Nginx 访问日志、收紧服务器 SQLite 目录权限（`700/600`）、移除仓库 `deploy.ps1` 中的硬编码服务器 IP 与本地路径。
+  - 新增邮件发信多通道自动容灾（`Resend → 主 SMTP → 备用 SMTP`）、每日额度保护与自动熔断召回邮件，以及站长后台一键紧急降级开关（流量暴涨时可临时免验证码注册）。
