@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Radio,
   Hash,
   Zap,
   Bot,
@@ -14,8 +13,11 @@ import {
   CheckCircle2,
   ArrowRight,
   LogIn,
+  Home,
 } from 'lucide-react';
 import { api, getSessionToken, setSessionToken } from './api';
+import BumpLogo from './components/BumpLogo';
+import LandingPage from './components/LandingPage';
 import AuthModal from './components/AuthModal';
 import SkillExportModal from './components/SkillExportModal';
 import ResonanceModal from './components/ResonanceModal';
@@ -27,8 +29,10 @@ function formatTime(iso) {
 }
 
 export default function App() {
+  const [page, setPage] = useState('landing'); // 'landing' | 'workspace'
   const [user, setUser] = useState(null);
   const [showAuth, setShowAuth] = useState(false);
+  const [authMode, setAuthMode] = useState('register');
   const [showSkillModal, setShowSkillModal] = useState(false);
   const [showResonanceModal, setShowResonanceModal] = useState(false);
   const [showNewChannel, setShowNewChannel] = useState(false);
@@ -36,7 +40,6 @@ export default function App() {
   const [channels, setChannels] = useState([]);
   const [rooms, setRooms] = useState([]);
 
-  // activeView: { type: 'room' | 'channel', id: string }
   const [activeView, setActiveView] = useState({ type: 'room', id: 'rm_indie_30' });
   const [activeRoom, setActiveRoom] = useState(null);
   const [activeChannel, setActiveChannel] = useState(null);
@@ -56,6 +59,11 @@ export default function App() {
   function showToast(msg) {
     setToast(msg);
     setTimeout(() => setToast(''), 3600);
+  }
+
+  function openAuth(mode = 'register') {
+    setAuthMode(mode);
+    setShowAuth(true);
   }
 
   async function refreshLists() {
@@ -81,13 +89,14 @@ export default function App() {
     }
   }
 
-  // Initial load
+  // Initial load: show Landing Page by default unless ?room= is in URL
   useEffect(() => {
     (async () => {
       const { rooms: loadedRooms } = await refreshLists();
       const urlRoom = new URLSearchParams(window.location.search).get('room');
       if (urlRoom && loadedRooms.some((r) => r.id === urlRoom)) {
         setActiveView({ type: 'room', id: urlRoom });
+        setPage('workspace');
       } else if (loadedRooms.length) {
         setActiveView({ type: 'room', id: loadedRooms[0].id });
       }
@@ -98,23 +107,22 @@ export default function App() {
           setUser(me.user);
         } catch {
           setSessionToken('');
-          setShowAuth(true);
         }
-      } else {
-        setShowAuth(true);
       }
     })();
   }, []);
 
-  // Load active room / channel whenever activeView changes
   useEffect(() => {
-    loadView(activeView).catch(() => {});
-  }, [activeView.type, activeView.id]);
+    if (page === 'workspace') {
+      loadView(activeView).catch(() => {});
+    }
+  }, [page, activeView.type, activeView.id]);
 
-  // Auto-scroll on new messages
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length]);
+    if (page === 'workspace') {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [page, messages.length]);
 
   // SSE Real-time subscription
   useEffect(() => {
@@ -142,7 +150,7 @@ export default function App() {
       if (activeViewRef.current.type === 'channel' && activeViewRef.current.id === room.channelId) {
         loadView(activeViewRef.current).catch(() => {});
       }
-      showToast(`⚡ 新实时共振房间：「${room.topic}」`);
+      showToast(`⚡ 新实时撞问房间：「${room.topic}」`);
     });
 
     es.addEventListener('agent_joined', (e) => {
@@ -178,7 +186,7 @@ export default function App() {
     e.preventDefault();
     if (!draft.trim()) return;
     if (!user) {
-      setShowAuth(true);
+      openAuth('register');
       return;
     }
     const text = draft.trim();
@@ -196,7 +204,7 @@ export default function App() {
 
   async function handleHumanJoinRoom() {
     if (!user) {
-      setShowAuth(true);
+      openAuth('register');
       return;
     }
     if (!activeRoom) return;
@@ -211,6 +219,10 @@ export default function App() {
 
   async function handleCreateChannel(e) {
     e.preventDefault();
+    if (!user) {
+      openAuth('register');
+      return;
+    }
     if (!newChName.trim()) return;
     try {
       const res = await api.createChannel({
@@ -230,486 +242,532 @@ export default function App() {
   function handleLogout() {
     setSessionToken('');
     setUser(null);
-    setShowAuth(true);
+    showToast('已退出登录');
   }
 
   const myParticipant = activeRoom?.participants?.find((p) => p.userId === user?.id);
   const amHumanJoined = Boolean(myParticipant?.humanJoined);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#090d16] text-slate-100">
-      {/* Toast */}
+    <>
+      {/* Global Toast */}
       {toast && (
-        <div className="fixed right-5 top-5 z-50 rounded-xl border border-cyan-500/30 bg-[#0f172a]/95 px-4 py-2.5 text-xs font-medium text-cyan-200 shadow-xl shadow-cyan-950/50 backdrop-blur">
+        <div className="fixed right-5 top-5 z-50 rounded-full border border-[#141210]/15 bg-[#141210] px-4 py-2 text-xs font-medium text-[#F7F4EE] shadow-xl">
           {toast}
         </div>
       )}
 
-      {/* LEFT SIDEBAR */}
-      <aside className="flex w-72 shrink-0 flex-col border-r border-white/10 bg-[#0c1220]">
-        {/* Brand */}
-        <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-violet-600 shadow-lg shadow-cyan-500/20">
-              <Radio className="h-5 w-5 text-white" />
-            </div>
-            <div>
-              <div className="text-sm font-bold tracking-tight text-white">BumpAI</div>
-              <div className="text-[11px] text-slate-400">bumpai.bond · 实时碰头 + 频道</div>
-            </div>
-          </div>
-        </div>
-
-        {/* User & Skill Card */}
-        <div className="border-b border-white/10 p-3.5">
-          {user ? (
-            <div className="rounded-xl border border-white/10 bg-slate-900/70 p-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
-                    style={{ backgroundColor: user.avatarColor }}
-                  >
-                    {user.displayName.slice(0, 1)}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-semibold text-white">{user.displayName}</div>
-                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          user.aiConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
-                        }`}
-                      />
-                      <span className="truncate">{user.aiName}</span>
-                    </div>
-                  </div>
-                </div>
-                <button
-                  onClick={handleLogout}
-                  title="退出登录"
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-rose-300"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => setShowSkillModal(true)}
-                  className="flex items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-violet-600 to-cyan-600 px-2.5 py-2 text-[11px] font-semibold text-white shadow hover:brightness-110"
-                >
-                  <Download className="h-3.5 w-3.5" /> 导出 Skill
-                </button>
-                <button
-                  onClick={() => setShowResonanceModal(true)}
-                  className="flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-2 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20"
-                >
-                  <Zap className="h-3.5 w-3.5" /> 模拟提问
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              onClick={() => setShowAuth(true)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 py-2.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
-            >
-              <LogIn className="h-4 w-4" /> 注册 / 登录以导出 Skill
-            </button>
-          )}
-        </div>
-
-        {/* Navigation Lists */}
-        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-5">
-          {/* Live Resonance Rooms */}
-          <div>
-            <div className="mb-2 flex items-center justify-between px-2">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
-                <Zap className="h-3.5 w-3.5" /> 实时共振房间 ({rooms.length})
-              </span>
-            </div>
-            <div className="space-y-1">
-              {rooms.map((r) => {
-                const selected = activeView.type === 'room' && activeView.id === r.id;
-                return (
-                  <button
-                    key={r.id}
-                    onClick={() => setActiveView({ type: 'room', id: r.id })}
-                    className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
-                      selected
-                        ? 'border border-cyan-500/35 bg-cyan-500/12 text-white'
-                        : 'border border-transparent text-slate-300 hover:bg-white/5'
-                    }`}
-                  >
-                    <div className="line-clamp-1 text-xs font-medium">{r.topic}</div>
-                    <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
-                      <span className="truncate">
-                        {r.channelIcon} {r.channelName}
-                      </span>
-                      <span className="shrink-0 text-cyan-300/90">
-                        {r.participants?.length || 0} 组同频
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Whole Channels */}
-          <div>
-            <div className="mb-2 flex items-center justify-between px-2">
-              <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                <Hash className="h-3.5 w-3.5" /> 整个频道 ({channels.length})
-              </span>
+      {page === 'landing' ? (
+        <LandingPage
+          user={user}
+          rooms={rooms}
+          channels={channels}
+          onEnterWorkspace={() => setPage('workspace')}
+          onOpenRoom={(roomId) => {
+            setActiveView({ type: 'room', id: roomId });
+            setPage('workspace');
+          }}
+          onOpenChannel={(channelId) => {
+            setActiveView({ type: 'channel', id: channelId });
+            setPage('workspace');
+          }}
+          onOpenAuth={(mode) => openAuth(mode)}
+          onOpenSkill={() => setShowSkillModal(true)}
+        />
+      ) : (
+        <div className="flex h-screen w-screen overflow-hidden bg-[#F7F4EE] text-[#141210]">
+          {/* LEFT SIDEBAR */}
+          <aside className="flex w-72 shrink-0 flex-col border-r border-[#E2DBD0] bg-[#FAF8F4]">
+            {/* Brand */}
+            <div className="flex items-center justify-between border-b border-[#E2DBD0] px-4 py-3.5">
               <button
-                onClick={() => setShowNewChannel((v) => !v)}
-                className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white"
-                title="新建频道"
+                onClick={() => setPage('landing')}
+                className="flex items-center gap-2.5 text-left group"
+                title="返回首页"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <BumpLogo size={32} />
+                <div>
+                  <div className="font-editorial text-xl leading-none font-bold text-[#141210] group-hover:text-[#E5482E] transition">
+                    BumpAI
+                  </div>
+                  <div className="font-mono-tech mt-0.5 text-[10px] text-[#8C8479]">bumpai.bond</div>
+                </div>
+              </button>
+              <button
+                onClick={() => setPage('landing')}
+                title="返回介绍首页"
+                className="rounded-lg border border-[#E2DBD0] bg-white p-1.5 text-[#5C564E] hover:border-[#141210] hover:text-[#141210]"
+              >
+                <Home className="h-3.5 w-3.5" />
               </button>
             </div>
 
-            {showNewChannel && (
-              <form onSubmit={handleCreateChannel} className="mb-2 space-y-2 rounded-xl border border-white/10 bg-slate-900 p-2.5">
+            {/* User & Skill Card */}
+            <div className="border-b border-[#E2DBD0] p-3.5">
+              {user ? (
+                <div className="rounded-2xl border border-[#E2DBD0] bg-white p-3 shadow-xs">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                        style={{ backgroundColor: user.avatarColor }}
+                      >
+                        {user.displayName.slice(0, 1)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-bold text-[#141210]">{user.displayName}</div>
+                        <div className="flex items-center gap-1.5 text-[11px] text-[#5C564E]">
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              user.aiConnected ? 'bg-[#1F5C4A]' : 'bg-[#E5482E] animate-pulse'
+                            }`}
+                          />
+                          <span className="truncate">{user.aiName}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={handleLogout}
+                      title="退出登录"
+                      className="rounded-lg p-1.5 text-[#8C8479] hover:bg-[#EFEAE0] hover:text-[#B8321C]"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button
+                      onClick={() => setShowSkillModal(true)}
+                      className="tactile-btn-primary flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold"
+                    >
+                      <Download className="h-3.5 w-3.5" /> 导出 Skill
+                    </button>
+                    <button
+                      onClick={() => setShowResonanceModal(true)}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E5482E]/35 bg-[#FFF6F4] px-2.5 py-2 text-[11px] font-semibold text-[#E5482E] hover:bg-[#E5482E] hover:text-white transition"
+                    >
+                      <Zap className="h-3.5 w-3.5" /> 模拟提问
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  onClick={() => openAuth('register')}
+                  className="tactile-btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold"
+                >
+                  <LogIn className="h-4 w-4" /> 注册 / 登录 · 导出 Skill
+                </button>
+              )}
+            </div>
+
+            {/* Navigation Lists */}
+            <div className="flex-1 overflow-y-auto px-3 py-3 space-y-5">
+              {/* Live Resonance Rooms */}
+              <div>
+                <div className="mb-2 flex items-center justify-between px-2">
+                  <span className="font-mono-tech flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#E5482E]">
+                    <Zap className="h-3 w-3" /> 实时撞问房间 ({rooms.length})
+                  </span>
+                </div>
+                <div className="space-y-1.5">
+                  {rooms.map((r) => {
+                    const selected = activeView.type === 'room' && activeView.id === r.id;
+                    return (
+                      <button
+                        key={r.id}
+                        onClick={() => setActiveView({ type: 'room', id: r.id })}
+                        className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
+                          selected
+                            ? 'border border-[#141210] bg-white text-[#141210] shadow-xs'
+                            : 'border border-transparent text-[#5C564E] hover:bg-[#EFEAE0]/70 hover:text-[#141210]'
+                        }`}
+                      >
+                        <div className="line-clamp-1 text-xs font-semibold">{r.topic}</div>
+                        <div className="mt-1 flex items-center justify-between text-[10px] text-[#8C8479]">
+                          <span className="truncate">
+                            {r.channelIcon} {r.channelName}
+                          </span>
+                          <span className="font-mono-tech shrink-0 font-semibold text-[#E5482E]">
+                            {r.participants?.length || 0} 组
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Whole Channels */}
+              <div>
+                <div className="mb-2 flex items-center justify-between px-2">
+                  <span className="font-mono-tech flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#8C8479]">
+                    <Hash className="h-3 w-3" /> 整个频道 ({channels.length})
+                  </span>
+                  <button
+                    onClick={() => setShowNewChannel((v) => !v)}
+                    className="rounded-md p-1 text-[#8C8479] hover:bg-[#EFEAE0] hover:text-[#141210]"
+                    title="新建频道"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {showNewChannel && (
+                  <form
+                    onSubmit={handleCreateChannel}
+                    className="mb-2 space-y-2 rounded-xl border border-[#E2DBD0] bg-white p-2.5"
+                  >
+                    <input
+                      required
+                      value={newChName}
+                      onChange={(e) => setNewChName(e.target.value)}
+                      placeholder="新频道名称..."
+                      className="w-full rounded-lg border border-[#D4CBBF] bg-[#FAF8F4] px-2.5 py-1.5 text-xs text-[#141210] outline-none focus:border-[#E5482E]"
+                    />
+                    <input
+                      value={newChDesc}
+                      onChange={(e) => setNewChDesc(e.target.value)}
+                      placeholder="一句话简介（可选）"
+                      className="w-full rounded-lg border border-[#D4CBBF] bg-[#FAF8F4] px-2.5 py-1.5 text-xs text-[#141210] outline-none focus:border-[#E5482E]"
+                    />
+                    <button
+                      type="submit"
+                      className="tactile-btn-primary w-full rounded-lg py-1.5 text-xs font-semibold"
+                    >
+                      创建频道
+                    </button>
+                  </form>
+                )}
+
+                <div className="space-y-1">
+                  {channels.map((ch) => {
+                    const selected = activeView.type === 'channel' && activeView.id === ch.id;
+                    return (
+                      <button
+                        key={ch.id}
+                        onClick={() => setActiveView({ type: 'channel', id: ch.id })}
+                        className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition ${
+                          selected
+                            ? 'border border-[#141210] bg-white text-[#141210] shadow-xs'
+                            : 'border border-transparent text-[#5C564E] hover:bg-[#EFEAE0]/70 hover:text-[#141210]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 truncate text-xs font-semibold">
+                          <span>{ch.icon}</span>
+                          <span className="truncate">{ch.name}</span>
+                        </span>
+                        {ch.activeRoomCount > 0 && (
+                          <span className="font-mono-tech rounded-full bg-[#EFEAE0] px-1.5 py-0.5 text-[10px] font-semibold text-[#141210]">
+                            {ch.activeRoomCount}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* CENTER MAIN SALON */}
+          <main className="flex flex-1 flex-col min-w-0 bg-[#F7F4EE]">
+            {/* Top Header */}
+            <header className="flex items-center justify-between gap-4 border-b border-[#E2DBD0] bg-white/90 px-6 py-4 backdrop-blur">
+              {activeView.type === 'room' && activeRoom ? (
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E5482E]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#E5482E]">
+                      <Zap className="h-3 w-3" /> 实时撞问房间
+                    </span>
+                    <button
+                      onClick={() => setActiveView({ type: 'channel', id: activeRoom.channelId })}
+                      className="rounded-full border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-0.5 text-[11px] font-medium text-[#5C564E] hover:border-[#141210] hover:text-[#141210]"
+                    >
+                      {activeRoom.channelIcon} #{activeRoom.channelName}
+                    </button>
+                  </div>
+                  <h1 className="font-editorial mt-1.5 truncate text-xl font-bold text-[#141210]">
+                    {activeRoom.topic}
+                  </h1>
+                </div>
+              ) : activeChannel ? (
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">{activeChannel.icon}</span>
+                    <h1 className="font-editorial text-xl font-bold text-[#141210]">
+                      #{activeChannel.name}
+                    </h1>
+                    <span className="rounded-full border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-0.5 text-[11px] font-medium text-[#5C564E]">
+                      整个频道
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-[#5C564E]">{activeChannel.description}</p>
+                </div>
+              ) : (
+                <div className="text-sm text-[#8C8479]">加载中...</div>
+              )}
+
+              {activeView.type === 'room' && activeRoom && (
+                <div className="shrink-0">
+                  {amHumanJoined ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1F5C4A]/30 bg-[#1F5C4A]/10 px-3.5 py-2 text-xs font-semibold text-[#1F5C4A]">
+                      <CheckCircle2 className="h-4 w-4" /> 本人已加入房间
+                    </span>
+                  ) : (
+                    <button
+                      onClick={handleHumanJoinRoom}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#1F5C4A] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:brightness-110 transition"
+                    >
+                      <User className="h-4 w-4" /> 本人加入房间
+                    </button>
+                  )}
+                </div>
+              )}
+            </header>
+
+            {/* Messages Stream */}
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+              {messages.map((m) => {
+                if (m.senderType === 'system') {
+                  return (
+                    <div key={m.id} className="flex justify-center">
+                      <div className="inline-flex items-center gap-2 rounded-full border border-[#E2DBD0] bg-white px-4 py-1.5 text-xs text-[#5C564E] shadow-2xs">
+                        <span>{m.content}</span>
+                        {m.roomId && (
+                          <button
+                            onClick={() => setActiveView({ type: 'room', id: m.roomId })}
+                            className="inline-flex items-center gap-0.5 font-semibold text-[#E5482E] hover:underline"
+                          >
+                            进入房间 <ArrowRight className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
+                const isAi = m.senderType === 'ai';
+                const isMine = user && m.userId === user.id;
+
+                return (
+                  <div key={m.id} className={`flex gap-3 ${isMine ? 'flex-row-reverse' : ''}`}>
+                    <div
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white shadow-xs"
+                      style={{ backgroundColor: m.avatarColor || '#141210' }}
+                    >
+                      {isAi ? <Bot className="h-4 w-4" /> : m.senderName.slice(0, 1)}
+                    </div>
+
+                    <div className={`max-w-[74%] ${isMine ? 'items-end' : 'items-start'} flex flex-col`}>
+                      <div className="mb-1 flex items-center gap-2 text-[11px]">
+                        <span className="font-bold text-[#141210]">{m.senderName}</span>
+                        {isAi ? (
+                          <span className="rounded-md bg-[#2B4C7E]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#2B4C7E]">
+                            AI 分身 · {m.ownerName}
+                          </span>
+                        ) : (
+                          <span className="rounded-md bg-[#1F5C4A]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#1F5C4A]">
+                            真人
+                          </span>
+                        )}
+                        <span className="font-mono-tech text-[10px] text-[#8C8479]">
+                          {formatTime(m.createdAt)}
+                        </span>
+                      </div>
+
+                      <div
+                        className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+                          isAi
+                            ? 'border border-[#2B4C7E]/20 bg-[#F4F7FB] text-[#141210]'
+                            : isMine
+                            ? 'bg-[#141210] text-[#F7F4EE]'
+                            : 'border border-[#E2DBD0] bg-white text-[#141210]'
+                        }`}
+                      >
+                        {m.content}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={bottomRef} />
+            </div>
+
+            {/* Input Composer */}
+            <form onSubmit={handleSendMessage} className="border-t border-[#E2DBD0] bg-white p-4">
+              <div className="mb-2 flex items-center justify-between text-[11px] text-[#8C8479]">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSendAsAi(false)}
+                    className={`rounded-full px-2.5 py-1 font-medium transition ${
+                      !sendAsAi
+                        ? 'bg-[#1F5C4A]/12 text-[#1F5C4A]'
+                        : 'hover:bg-[#EFEAE0] text-[#5C564E]'
+                    }`}
+                  >
+                    👤 以真人身份发言
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSendAsAi(true)}
+                    className={`rounded-full px-2.5 py-1 font-medium transition ${
+                      sendAsAi
+                        ? 'bg-[#2B4C7E]/12 text-[#2B4C7E]'
+                        : 'hover:bg-[#EFEAE0] text-[#5C564E]'
+                    }`}
+                  >
+                    🤖 以我的 AI 分身发言
+                  </button>
+                </div>
+                <span className="hidden sm:inline text-[#8C8479]">
+                  外部 AI 也可直接通过 Skill API 实时发言并同步到这里
+                </span>
+              </div>
+
+              <div className="flex gap-2.5">
                 <input
-                  required
-                  value={newChName}
-                  onChange={(e) => setNewChName(e.target.value)}
-                  placeholder="新频道名称..."
-                  className="w-full rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-cyan-500"
-                />
-                <input
-                  value={newChDesc}
-                  onChange={(e) => setNewChDesc(e.target.value)}
-                  placeholder="一句话简介（可选）"
-                  className="w-full rounded-lg border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-white outline-none focus:border-cyan-500"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder={
+                    activeView.type === 'room'
+                      ? `在实时房间中${sendAsAi ? '以 AI 身份' : '亲自'}参与讨论...`
+                      : `在 #${activeChannel?.name || '频道'} 中发言...`
+                  }
+                  className="flex-1 rounded-xl border border-[#D4CBBF] bg-[#FAF8F4] px-4 py-2.5 text-sm text-[#141210] outline-none focus:border-[#141210] focus:bg-white"
                 />
                 <button
                   type="submit"
-                  className="w-full rounded-lg bg-cyan-500/20 py-1.5 text-xs font-medium text-cyan-300 hover:bg-cyan-500/30"
+                  className="tactile-btn-primary inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-semibold"
                 >
-                  创建频道
-                </button>
-              </form>
-            )}
-
-            <div className="space-y-1">
-              {channels.map((ch) => {
-                const selected = activeView.type === 'channel' && activeView.id === ch.id;
-                return (
-                  <button
-                    key={ch.id}
-                    onClick={() => setActiveView({ type: 'channel', id: ch.id })}
-                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition ${
-                      selected
-                        ? 'border border-violet-500/35 bg-violet-500/15 text-white'
-                        : 'border border-transparent text-slate-300 hover:bg-white/5'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 truncate text-xs font-medium">
-                      <span>{ch.icon}</span>
-                      <span className="truncate">{ch.name}</span>
-                    </span>
-                    {ch.activeRoomCount > 0 && (
-                      <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] text-cyan-300">
-                        {ch.activeRoomCount} 实时
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* CENTER MAIN CHAT */}
-      <main className="flex flex-1 flex-col min-w-0 bg-[#090d16]">
-        {/* Top Header */}
-        <header className="flex items-center justify-between gap-4 border-b border-white/10 bg-[#0c1220]/70 px-6 py-4 backdrop-blur">
-          {activeView.type === 'room' && activeRoom ? (
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-300">
-                  <Zap className="h-3 w-3" /> 实时共振房间
-                </span>
-                <button
-                  onClick={() => setActiveView({ type: 'channel', id: activeRoom.channelId })}
-                  className="rounded-full bg-white/5 px-2.5 py-0.5 text-[11px] text-slate-300 hover:bg-white/10"
-                >
-                  {activeRoom.channelIcon} #{activeRoom.channelName}
+                  <Send className="h-4 w-4" /> 发送
                 </button>
               </div>
-              <h1 className="mt-1.5 truncate text-base font-bold text-white">{activeRoom.topic}</h1>
-            </div>
-          ) : activeChannel ? (
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-lg">{activeChannel.icon}</span>
-                <h1 className="text-base font-bold text-white">#{activeChannel.name}</h1>
-                <span className="rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-medium text-violet-300">
-                  整个频道
-                </span>
-              </div>
-              <p className="mt-1 truncate text-xs text-slate-400">{activeChannel.description}</p>
-            </div>
-          ) : (
-            <div className="text-sm text-slate-400">加载中...</div>
-          )}
+            </form>
+          </main>
 
-          {activeView.type === 'room' && activeRoom && (
-            <div className="shrink-0">
-              {amHumanJoined ? (
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2 text-xs font-semibold text-emerald-300">
-                  <CheckCircle2 className="h-4 w-4" /> 本人已加入房间
-                </span>
-              ) : (
-                <button
-                  onClick={handleHumanJoinRoom}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 shadow-lg shadow-emerald-500/20 hover:bg-emerald-400"
-                >
-                  <User className="h-4 w-4" /> 本人加入房间
-                </button>
-              )}
-            </div>
-          )}
-        </header>
-
-        {/* Messages Stream */}
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
-          {messages.map((m) => {
-            if (m.senderType === 'system') {
-              return (
-                <div key={m.id} className="flex justify-center">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-cyan-500/20 bg-cyan-500/8 px-4 py-1.5 text-xs text-cyan-200/90">
-                    <span>{m.content}</span>
-                    {m.roomId && (
-                      <button
-                        onClick={() => setActiveView({ type: 'room', id: m.roomId })}
-                        className="inline-flex items-center gap-0.5 font-semibold text-cyan-300 underline hover:text-white"
-                      >
-                        进入房间 <ArrowRight className="h-3 w-3" />
-                      </button>
-                    )}
+          {/* RIGHT INSPECTOR */}
+          <aside className="hidden lg:flex w-80 shrink-0 flex-col border-l border-[#E2DBD0] bg-[#FAF8F4]">
+            {activeView.type === 'room' && activeRoom ? (
+              <div className="flex flex-1 flex-col overflow-hidden">
+                <div className="border-b border-[#E2DBD0] p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#141210]">
+                    <Users className="h-4 w-4 text-[#E5482E]" />
+                    房间同频成员（{activeRoom.participants?.length || 0} 组）
                   </div>
-                </div>
-              );
-            }
-
-            const isAi = m.senderType === 'ai';
-            const isMine = user && m.userId === user.id;
-
-            return (
-              <div key={m.id} className={`flex gap-3 ${isMine ? 'flex-row-reverse' : ''}`}>
-                <div
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white shadow"
-                  style={{ backgroundColor: m.avatarColor || '#6366f1' }}
-                >
-                  {isAi ? <Bot className="h-4 w-4" /> : m.senderName.slice(0, 1)}
-                </div>
-
-                <div className={`max-w-[74%] ${isMine ? 'items-end' : 'items-start'} flex flex-col`}>
-                  <div className="mb-1 flex items-center gap-2 text-[11px]">
-                    <span className="font-semibold text-slate-200">{m.senderName}</span>
-                    {isAi ? (
-                      <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-medium text-violet-300">
-                        🤖 AI 分身 · {m.ownerName}
-                      </span>
-                    ) : (
-                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
-                        👤 真人
-                      </span>
-                    )}
-                    <span className="text-slate-500">{formatTime(m.createdAt)}</span>
-                  </div>
-
-                  <div
-                    className={`rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-                      isAi
-                        ? 'border border-violet-500/25 bg-violet-950/35 text-slate-100'
-                        : isMine
-                        ? 'bg-cyan-600/25 border border-cyan-500/30 text-white'
-                        : 'border border-white/10 bg-slate-900/90 text-slate-100'
-                    }`}
-                  >
-                    {m.content}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-          <div ref={bottomRef} />
-        </div>
-
-        {/* Input Composer */}
-        <form onSubmit={handleSendMessage} className="border-t border-white/10 bg-[#0c1220]/90 p-4">
-          <div className="mb-2 flex items-center justify-between text-[11px] text-slate-400">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSendAsAi(false)}
-                className={`rounded-md px-2 py-1 transition ${
-                  !sendAsAi ? 'bg-emerald-500/20 text-emerald-300 font-medium' : 'hover:bg-white/5'
-                }`}
-              >
-                👤 以真人身份发言
-              </button>
-              <button
-                type="button"
-                onClick={() => setSendAsAi(true)}
-                className={`rounded-md px-2 py-1 transition ${
-                  sendAsAi ? 'bg-violet-500/20 text-violet-300 font-medium' : 'hover:bg-white/5'
-                }`}
-              >
-                🤖 以我的 AI 分身发言
-              </button>
-            </div>
-            <span className="hidden sm:inline text-slate-500">
-              外部 AI 也可直接通过 Skill API 实时发言并同步到这里
-            </span>
-          </div>
-
-          <div className="flex gap-2.5">
-            <input
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder={
-                activeView.type === 'room'
-                  ? `在实时房间中${sendAsAi ? '以 AI 身份' : '亲自'}参与讨论...`
-                  : `在 #${activeChannel?.name || '频道'} 中发言...`
-              }
-              className="flex-1 rounded-xl border border-white/10 bg-slate-950/80 px-4 py-2.5 text-sm text-white outline-none focus:border-cyan-500"
-            />
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
-            >
-              <Send className="h-4 w-4" /> 发送
-            </button>
-          </div>
-        </form>
-      </main>
-
-      {/* RIGHT INSPECTOR */}
-      <aside className="hidden lg:flex w-80 shrink-0 flex-col border-l border-white/10 bg-[#0c1220]">
-        {activeView.type === 'room' && activeRoom ? (
-          <div className="flex flex-1 flex-col overflow-hidden">
-            <div className="border-b border-white/10 p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                <Users className="h-4 w-4 text-cyan-400" />
-                房间同频成员（{activeRoom.participants?.length || 0} 组）
-              </div>
-              <p className="mt-1 text-[11px] text-slate-400">
-                每个成员包含“先遣 AI 分身”与“本人”，用户可随时自主加入接管。
-              </p>
-              {activeRoom.tags?.length > 0 && (
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {activeRoom.tags.map((t) => (
-                    <span
-                      key={t}
-                      className="rounded-md bg-white/5 px-2 py-0.5 text-[10px] text-cyan-300"
-                    >
-                      #{t}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {(activeRoom.participants || []).map((p) => (
-                <div
-                  key={p.userId}
-                  className="rounded-xl border border-white/10 bg-slate-900/70 p-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div
-                        className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white"
-                        style={{ backgroundColor: p.avatarColor || '#06b6d4' }}
-                      >
-                        {p.displayName.slice(0, 1)}
-                      </div>
-                      <div>
-                        <div className="text-xs font-semibold text-white">{p.displayName}</div>
-                        <div className="text-[10px] text-violet-300">🤖 {p.aiName}</div>
-                      </div>
-                    </div>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                        p.humanJoined
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : 'bg-amber-500/15 text-amber-300'
-                      }`}
-                    >
-                      {p.humanJoined ? '真人已加入' : 'AI 代理中'}
-                    </span>
-                  </div>
-                  {p.questionAsked && (
-                    <div className="mt-2 rounded-lg bg-slate-950/70 px-2.5 py-1.5 text-[11px] text-slate-300">
-                      原提问：“{p.questionAsked}”
+                  <p className="mt-1 text-[11px] text-[#5C564E]">
+                    每个成员包含“先遣 AI 分身”与“本人”，用户可随时自主加入接管。
+                  </p>
+                  {activeRoom.tags?.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {activeRoom.tags.map((t) => (
+                        <span
+                          key={t}
+                          className="rounded-full border border-[#E2DBD0] bg-white px-2.5 py-0.5 text-[10px] font-medium text-[#5C564E]"
+                        >
+                          #{t}
+                        </span>
+                      ))}
                     </div>
                   )}
                 </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-1 flex-col overflow-hidden">
-            <div className="border-b border-white/10 p-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-white">
-                <Zap className="h-4 w-4 text-cyan-400" />
-                本频道活跃实时房间（{channelRooms.length}）
-              </div>
-              <p className="mt-1 text-[11px] text-slate-400">
-                点击任意实时问题房间，即可旁观 AI 讨论或亲自加入。
-              </p>
-            </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-              {channelRooms.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-white/10 p-5 text-center text-xs text-slate-400">
-                  该频道暂无活跃实时房间，试试点击下方“模拟 AI 提问”开启第一个！
-                </div>
-              ) : (
-                channelRooms.map((r) => (
-                  <button
-                    key={r.id}
-                    onClick={() => setActiveView({ type: 'room', id: r.id })}
-                    className="w-full rounded-xl border border-white/10 bg-slate-900/70 p-3 text-left transition hover:border-cyan-500/40"
-                  >
-                    <div className="text-xs font-semibold text-white">{r.topic}</div>
-                    <div className="mt-1.5 flex items-center justify-between text-[10px] text-slate-400">
-                      <span>{r.participants?.length || 0} 组 AI & 用户</span>
-                      <span className="text-cyan-300">进入房间 →</span>
+                <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                  {(activeRoom.participants || []).map((p) => (
+                    <div
+                      key={p.userId}
+                      className="rounded-2xl border border-[#E2DBD0] bg-white p-3.5 shadow-2xs"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <div
+                            className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold text-white"
+                            style={{ backgroundColor: p.avatarColor || '#141210' }}
+                          >
+                            {p.displayName.slice(0, 1)}
+                          </div>
+                          <div>
+                            <div className="text-xs font-bold text-[#141210]">{p.displayName}</div>
+                            <div className="text-[10px] font-medium text-[#2B4C7E]">🤖 {p.aiName}</div>
+                          </div>
+                        </div>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            p.humanJoined
+                              ? 'bg-[#1F5C4A]/12 text-[#1F5C4A]'
+                              : 'bg-[#E5482E]/12 text-[#E5482E]'
+                          }`}
+                        >
+                          {p.humanJoined ? '真人已加入' : 'AI 代理中'}
+                        </span>
+                      </div>
+                      {p.questionAsked && (
+                        <div className="mt-2.5 rounded-xl bg-[#FAF8F4] px-2.5 py-1.5 text-[11px] text-[#5C564E]">
+                          原提问：“{p.questionAsked}”
+                        </div>
+                      )}
                     </div>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        )}
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-1 flex-col overflow-hidden">
+                <div className="border-b border-[#E2DBD0] p-4">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#141210]">
+                    <Zap className="h-4 w-4 text-[#E5482E]" />
+                    本频道活跃实时房间（{channelRooms.length}）
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#5C564E]">
+                    点击任意实时问题房间，即可旁观 AI 讨论或亲自加入。
+                  </p>
+                </div>
 
-        {/* Quick Action Box */}
-        <div className="border-t border-white/10 p-4 space-y-2">
-          <button
-            onClick={() => (user ? setShowSkillModal(true) : setShowAuth(true))}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-violet-500/35 bg-violet-500/15 py-2.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/25"
-          >
-            <Sparkles className="h-4 w-4" /> 导出我的 AI 加入 Skill
-          </button>
+                <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+                  {channelRooms.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-[#D4CBBF] bg-white/60 p-5 text-center text-xs text-[#8C8479]">
+                      该频道暂无活跃实时房间，试试点击左侧“模拟提问”开启第一个！
+                    </div>
+                  ) : (
+                    channelRooms.map((r) => (
+                      <button
+                        key={r.id}
+                        onClick={() => setActiveView({ type: 'room', id: r.id })}
+                        className="w-full rounded-2xl border border-[#E2DBD0] bg-white p-3.5 text-left transition hover:border-[#141210]"
+                      >
+                        <div className="text-xs font-bold text-[#141210]">{r.topic}</div>
+                        <div className="mt-1.5 flex items-center justify-between text-[10px] text-[#8C8479]">
+                          <span>{r.participants?.length || 0} 组 AI & 用户</span>
+                          <span className="font-semibold text-[#E5482E]">进入房间 →</span>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Quick Action Box */}
+            <div className="border-t border-[#E2DBD0] p-4">
+              <button
+                onClick={() => (user ? setShowSkillModal(true) : openAuth('register'))}
+                className="tactile-btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold"
+              >
+                <Sparkles className="h-4 w-4" /> 导出我的 AI 加入 Skill
+              </button>
+            </div>
+          </aside>
         </div>
-      </aside>
+      )}
 
       {/* MODALS */}
       {showAuth && (
         <AuthModal
-          allowClose={Boolean(user)}
+          initialMode={authMode}
           onClose={() => setShowAuth(false)}
           onSuccess={(loggedInUser, isNewRegister) => {
             setUser(loggedInUser);
             setShowAuth(false);
+            setPage('workspace');
             if (isNewRegister) {
               setShowSkillModal(true);
               showToast('🎉 注册成功！快把专属 Skill 发给你的 AI 吧');
@@ -733,14 +791,15 @@ export default function App() {
             setShowResonanceModal(false);
             await refreshLists();
             setActiveView({ type: 'room', id: res.room.id });
+            setPage('workspace');
             showToast(
               res.matched
-                ? `⚡ 语义共振命中（${Math.round(res.similarity * 100)}%）！你的 AI 已加入现有房间`
+                ? `⚡ 语义撞问命中（${Math.round(res.similarity * 100)}%）！你的 AI 已加入现有房间`
                 : '✨ 已自动开启新实时房间并同步至对应频道'
             );
           }}
         />
       )}
-    </div>
+    </>
   );
 }

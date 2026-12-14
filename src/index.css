@@ -1,13 +1,99 @@
 @import "tailwindcss";
 
+:root {
+  --bg-canvas: #f7f4ee;
+  --bg-surface: #ffffff;
+  --bg-sand: #efeae0;
+  --ink-primary: #141210;
+  --ink-secondary: #5c564e;
+  --ink-muted: #8c8479;
+  --border-hairline: #e2dbd0;
+  --accent-vermilion: #e5482e;
+  --accent-indigo: #2b4c7e;
+  --accent-forest: #1f5c4a;
+}
+
 @layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+  }
+
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+    scrollbar-color: rgba(20, 18, 16, 0.18) transparent;
   }
 }
 
-.glass-panel {
-  background: rgba(15, 23, 42, 0.72);
-  backdrop-filter: blur(14px);
+.font-editorial {
+  font-family: 'Instrument Serif', 'Noto Serif SC', Georgia, serif;
+}
+
+.font-mono-tech {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.bg-paper-grid {
+  background-color: #f7f4ee;
+  background-image:
+    radial-gradient(circle at 12% 14%, rgba(229, 72, 46, 0.08), transparent 36%),
+    radial-gradient(circle at 86% 20%, rgba(43, 76, 126, 0.08), transparent 38%),
+    linear-gradient(to right, rgba(20, 18, 16, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 18, 16, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+}
+
+@keyframes bumpFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-up-delay-1 {
+  animation: fadeUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+
+.animate-fade-up-delay-2 {
+  animation: fadeUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
+}
+
+.animate-float-subtle {
+  animation: bumpFloat 5s ease-in-out infinite;
+}
+
+.tactile-card {
+  background: #ffffff;
+  border: 1px solid #e2dbd0;
+  box-shadow: 0 2px 0 rgba(20, 18, 16, 0.05), 0 12px 32px -16px rgba(20, 18, 16, 0.12);
+}
+
+.tactile-btn-primary {
+  background: #141210;
+  color: #f7f4ee;
+  box-shadow: 0 2px 0 #000000;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.tactile-btn-primary:hover {
+  background: #e5482e;
+  transform: translateY(-1px);
 }

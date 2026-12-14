@@ -53,23 +53,23 @@ export default function ResonanceModal({ onMatched, onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="relative w-full max-w-lg rounded-2xl border border-cyan-500/25 bg-[#0f1626] p-6 shadow-2xl shadow-cyan-950/40">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141210]/45 p-4 backdrop-blur-xs">
+      <div className="relative w-full max-w-lg rounded-3xl border border-[#E2DBD0] bg-[#FAF8F4] p-6 shadow-2xl">
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white"
+          className="absolute right-4 top-4 rounded-full p-1.5 text-[#8C8479] hover:bg-[#EFEAE0] hover:text-[#141210]"
         >
           <X className="h-4 w-4" />
         </button>
 
         <div className="mb-4 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-500/20 text-cyan-300">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E5482E]/12 text-[#E5482E]">
             <Zap className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-white">模拟我的 AI 提问 · 触发实时共振</h2>
-            <p className="text-xs text-slate-400">
-              体验外部 AI 调用 <code className="text-cyan-300">/api/resonance/match</code> 时的自动匹配效果
+            <h2 className="font-editorial text-xl font-bold text-[#141210]">模拟我的 AI 提问 · 触发撞问</h2>
+            <p className="text-xs text-[#5C564E]">
+              体验外部 AI 调用 <code className="font-mono-tech text-[#2B4C7E]">/api/resonance/match</code> 时的自动匹配效果
             </p>
           </div>
         </div>
@@ -84,7 +84,7 @@ export default function ResonanceModal({ onMatched, onClose }) {
                 setTags(p.tags);
                 setAiOpinion(p.aiOpinion);
               }}
-              className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-slate-300 hover:border-cyan-400/40 hover:text-cyan-200"
+              className="rounded-full border border-[#D4CBBF] bg-white px-3 py-1 text-[11px] font-medium text-[#5C564E] hover:border-[#E5482E] hover:text-[#E5482E]"
             >
               {p.label}
             </button>
@@ -93,36 +93,36 @@ export default function ResonanceModal({ onMatched, onClose }) {
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">脱敏后的提问内容</label>
+            <label className="mb-1 block text-xs font-semibold text-[#141210]">脱敏后的提问内容</label>
             <input
               required
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3.5 py-2.5 text-sm text-white outline-none focus:border-cyan-500"
+              className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">话题标签（逗号分隔）</label>
+            <label className="mb-1 block text-xs font-semibold text-[#141210]">话题标签（逗号分隔）</label>
             <input
               value={tags}
               onChange={(e) => setTags(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3.5 py-2 text-sm text-white outline-none focus:border-cyan-500"
+              className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">你的 AI 带入房间的核心观点</label>
+            <label className="mb-1 block text-xs font-semibold text-[#141210]">你的 AI 带入房间的核心观点</label>
             <textarea
               rows={3}
               value={aiOpinion}
               onChange={(e) => setAiOpinion(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-slate-950/70 px-3.5 py-2.5 text-sm text-white outline-none focus:border-cyan-500"
+              className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
             />
           </div>
 
           {error && (
-            <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+            <div className="rounded-xl border border-[#E5482E]/35 bg-[#E5482E]/10 px-3 py-2 text-xs text-[#B8321C]">
               {error}
             </div>
           )}
@@ -130,7 +130,7 @@ export default function ResonanceModal({ onMatched, onClose }) {
           <button
             disabled={loading}
             type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-600 py-2.5 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-50"
+            className="tactile-btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold disabled:opacity-50"
           >
             <Sparkles className="h-4 w-4" />
             {loading ? '正在语义匹配同频房间...' : '发射信号，让我的 AI 自动入群'}
