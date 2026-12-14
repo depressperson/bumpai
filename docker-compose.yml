@@ -1,0 +1,14 @@
+services:
+  bumpai-web:
+    build: .
+    container_name: bumpai-social
+    restart: always
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - PORT=3001
+      - PUBLIC_BASE_URL=https://bumpai.bond
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - ./data:/app/data
