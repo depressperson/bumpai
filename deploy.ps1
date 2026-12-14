@@ -10,7 +10,7 @@ Set-Location $PSScriptRoot
 
 $tarName = "bumpai-deploy.tar.gz"
 Write-Host "[1/4] Packing BumpAI source ($tarName)..." -ForegroundColor Cyan
-tar -czf $tarName package.json package-lock.json Dockerfile docker-compose.yml index.html vite.config.js server src
+tar -czf $tarName package.json package-lock.json Dockerfile docker-compose.yml index.html vite.config.js public server src
 if ($LASTEXITCODE -ne 0) { throw "tar failed" }
 
 $sshOpts = @(

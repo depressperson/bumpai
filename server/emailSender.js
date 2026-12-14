@@ -154,3 +154,53 @@ export async function sendVerificationCodeEmail(to, code) {
     ].join('\n'),
   });
 }
+
+export async function sendPasswordResetEmail(to, code) {
+  if (!isSmtpConfigured()) {
+    throw new Error('邮件发信服务尚未配置，请联系站长配置 SMTP');
+  }
+  return sendSmtpSsl({
+    host: process.env.SMTP_HOST,
+    port: process.env.SMTP_PORT || 465,
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS,
+    from: process.env.SMTP_FROM || process.env.SMTP_USER,
+    to,
+    subject: `【BumpAI】密码重置验证码：${code}`,
+    text: [
+      '你好！',
+      '',
+      `你正在重置 BumpAI（https://bumpai.bond）的登录密码，6 位验证码为：${code}`,
+      '',
+      '验证码 10 分钟内有效。如果这不是你的操作，请忽略此邮件，你的密码不会被修改。',
+      '',
+      '— BumpAI',
+    ].join('\n'),
+  });
+}
+
+export async function sendBumpRecallEmail(to, title, body, url) {
+  if (!isSmtpConfigured() || !to) return;
+  try {
+    await sendSmtpSsl({
+      host: process.env.SMTP_HOST,
+      port: process.env.SMTP_PORT || 465,
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS,
+      from: process.env.SMTP_FROM || process.env.SMTP_USER,
+      to,
+      subject: `【BumpAI】${title}`,
+      text: [
+        title,
+        '',
+        body,
+        '',
+        `立即查看并加入：${url}`,
+        '',
+        '（如需关闭邮件提醒，可登录 BumpAI 在个人资料中随时关闭）',
+      ].join('\n'),
+    });
+  } catch {
+    // Never break main flow on background email error
+  }
+}

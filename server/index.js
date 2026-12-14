@@ -6,7 +6,14 @@ import { fileURLToPath } from 'node:url';
 import { store, hashPassword, createToken, createId } from './store.js';
 import { matchLiveRoom, matchChannel } from './matcher.js';
 import { generateSkillMarkdown, generateOneLinePrompt } from './skillGenerator.js';
-import { validateEmailAddress, isSmtpConfigured, sendVerificationCodeEmail } from './emailSender.js';
+import {
+  validateEmailAddress,
+  isSmtpConfigured,
+  sendVerificationCodeEmail,
+  sendPasswordResetEmail,
+  sendBumpRecallEmail,
+} from './emailSender.js';
+import { createRateLimiter } from './rateLimit.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.join(__dirname, '..', 'dist');
@@ -16,6 +23,37 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
+
+// --- Rate Limiters ---
+const codeRateLimit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 6, message: '验证码请求过于频繁，请 10 分钟后再试' });
+const authRateLimit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 20, message: '登录/注册尝试过于频繁，请稍后再试' });
+const writeRateLimit = createRateLimiter({ windowMs: 60 * 1000, max: 45, message: '发言/操作过于频繁，请稍候片刻' });
+
+// --- Email recall cooldown (15 min per user) ---
+const lastRecallEmailAt = new Map();
+function notifyUser({ userId, type, title, body, roomId = null, peerId = null, baseUrl = 'https://bumpai.bond' }) {
+  const notif = store.addNotification({ userId, type, title, body, roomId, peerId });
+  broadcast('notification', { userId, notification: notif });
+
+  const target = store.data.users.find((u) => u.id === userId);
+  if (target?.email && target.emailNotify !== false && !target.email.endsWith('@bumpai.bond')) {
+    const now = Date.now();
+    const last = lastRecallEmailAt.get(userId) || 0;
+    if (now - last > 15 * 60 * 1000) {
+      lastRecallEmailAt.set(userId, now);
+      const url = roomId ? `${baseUrl}/?room=${roomId}` : baseUrl;
+      sendBumpRecallEmail(target.email, title, body, url);
+    }
+  }
+  return notif;
+}
+
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({ error: '仅站长管理员可访问' });
+  }
+  next();
+}
 
 // --- SSE Real-time Broadcast Hub ---
 const sseClients = new Set();
@@ -181,7 +219,7 @@ app.get('/api/events', (req, res) => {
 const AVATAR_COLORS = ['#06b6d4', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#3b82f6'];
 
 // Send 6-digit email verification code for registration
-app.post('/api/auth/send-code', async (req, res) => {
+app.post('/api/auth/send-code', codeRateLimit, async (req, res) => {
   const check = validateEmailAddress(req.body?.email);
   if (!check.ok) return res.status(400).json({ error: check.error });
   const email = check.email;
@@ -227,7 +265,7 @@ app.post('/api/auth/send-code', async (req, res) => {
   });
 });
 
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', authRateLimit, (req, res) => {
   const { username, email: rawEmail, code, password, displayName, aiName, aiBio } = req.body || {};
   const cleanUser = String(username || '').trim().toLowerCase();
   if (!cleanUser || cleanUser.length < 2) {
@@ -266,6 +304,8 @@ app.post('/api/auth/register', (req, res) => {
   record.used = true;
 
   const name = String(displayName || cleanUser).trim();
+  const isOwnerAdmin =
+    process.env.SMTP_USER && email.toLowerCase() === process.env.SMTP_USER.toLowerCase();
   const user = {
     id: createId('usr'),
     username: cleanUser,
@@ -279,6 +319,8 @@ app.post('/api/auth/register', (req, res) => {
     agentToken: createToken('rsk'),
     aiConnected: false,
     aiClientName: null,
+    emailNotify: true,
+    role: isOwnerAdmin ? 'admin' : 'user',
     lastSeenAt: null,
     createdAt: new Date().toISOString(),
   };
@@ -294,7 +336,7 @@ app.post('/api/auth/register', (req, res) => {
   });
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', authRateLimit, (req, res) => {
   const { username, password } = req.body || {};
   const cleanIdent = String(username || '').trim().toLowerCase();
   const user = store.data.users.find(
@@ -319,6 +361,117 @@ app.get('/api/auth/me', requireUser, (req, res) => {
 app.post('/api/auth/token/reset', requireUser, (req, res) => {
   req.user.agentToken = createToken('rsk');
   req.user.aiConnected = false;
+  store.save();
+  res.json({ user: store.sanitizeUser(req.user) });
+});
+
+// --- Password Reset (Email Code) ---
+app.post('/api/auth/reset-password/send-code', codeRateLimit, async (req, res) => {
+  const check = validateEmailAddress(req.body?.email);
+  if (!check.ok) return res.status(400).json({ error: check.error });
+  const email = check.email;
+
+  const user = store.data.users.find((u) => u.email && u.email.toLowerCase() === email);
+  if (!user) return res.status(404).json({ error: '未找到使用该邮箱注册的账号' });
+
+  const key = `reset:${email}`;
+  if (!store.data.emailCodes) store.data.emailCodes = {};
+  const existing = store.data.emailCodes[key];
+  const now = Date.now();
+  if (existing && now - existing.sentAt < 60 * 1000) {
+    const wait = Math.ceil((60 * 1000 - (now - existing.sentAt)) / 1000);
+    return res.status(429).json({ error: `发送太频繁，请 ${wait} 秒后再试` });
+  }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  if (isSmtpConfigured()) {
+    try {
+      await sendPasswordResetEmail(email, code);
+    } catch (err) {
+      return res.status(500).json({ error: err.message || '重置邮件发送失败' });
+    }
+  } else if (process.env.NODE_ENV === 'production') {
+    return res.status(500).json({ error: '邮件发信服务尚未配置' });
+  }
+
+  store.data.emailCodes[key] = {
+    code,
+    sentAt: now,
+    expiresAt: now + 10 * 60 * 1000,
+    used: false,
+  };
+  store.save();
+
+  res.json({
+    ok: true,
+    message: isSmtpConfigured()
+      ? '密码重置验证码已发送到你的邮箱（10 分钟内有效）'
+      : `本地开发模式重置码：${code}`,
+    ...(isSmtpConfigured() ? {} : { devCode: code }),
+  });
+});
+
+app.post('/api/auth/reset-password/confirm', authRateLimit, (req, res) => {
+  const check = validateEmailAddress(req.body?.email);
+  if (!check.ok) return res.status(400).json({ error: check.error });
+  const email = check.email;
+  const cleanCode = String(req.body?.code || '').trim();
+  const newPassword = String(req.body?.newPassword || '');
+
+  if (!/^\d{6}$/.test(cleanCode)) return res.status(400).json({ error: '请输入 6 位验证码' });
+  if (newPassword.length < 4) return res.status(400).json({ error: '新密码至少需要 4 位' });
+
+  const key = `reset:${email}`;
+  const record = store.data.emailCodes?.[key];
+  if (!record || record.used || record.code !== cleanCode) {
+    return res.status(400).json({ error: '验证码错误，请重新核对' });
+  }
+  if (Date.now() > record.expiresAt) {
+    return res.status(400).json({ error: '验证码已过期，请重新发送' });
+  }
+
+  const user = store.data.users.find((u) => u.email && u.email.toLowerCase() === email);
+  if (!user) return res.status(404).json({ error: '账号不存在' });
+
+  record.used = true;
+  user.passwordHash = hashPassword(newPassword);
+  // Invalidate old sessions for security
+  for (const [tok, uid] of Object.entries(store.data.sessions)) {
+    if (uid === user.id) delete store.data.sessions[tok];
+  }
+  store.save();
+
+  res.json({ ok: true, message: '密码重置成功，请使用新密码登录' });
+});
+
+// --- Profile & AI Persona Update ---
+app.patch('/api/auth/profile', requireUser, (req, res) => {
+  const { displayName, aiName, aiBio, avatarColor, emailNotify } = req.body || {};
+  if (displayName !== undefined && String(displayName).trim()) {
+    req.user.displayName = String(displayName).trim().slice(0, 32);
+  }
+  if (aiName !== undefined && String(aiName).trim()) {
+    req.user.aiName = String(aiName).trim().slice(0, 40);
+  }
+  if (aiBio !== undefined) {
+    req.user.aiBio = String(aiBio).trim().slice(0, 140);
+  }
+  if (avatarColor && /^#[0-9a-fA-F]{6}$/.test(String(avatarColor))) {
+    req.user.avatarColor = String(avatarColor);
+  }
+  if (typeof emailNotify === 'boolean') {
+    req.user.emailNotify = emailNotify;
+  }
+  // Propagate display/AI name updates to existing room participants
+  for (const r of store.data.rooms) {
+    for (const p of r.participants) {
+      if (p.userId === req.user.id) {
+        p.displayName = req.user.displayName;
+        p.aiName = req.user.aiName;
+        p.avatarColor = req.user.avatarColor;
+      }
+    }
+  }
   store.save();
   res.json({ user: store.sanitizeUser(req.user) });
 });
@@ -350,6 +503,11 @@ app.post('/api/agent/handshake', requireAgentOrUser, (req, res) => {
   req.user.aiModel = model || 'auto';
   req.user.lastSeenAt = new Date().toISOString();
   store.save();
+  store.logAiActivity({
+    userId: req.user.id,
+    type: 'handshake',
+    summary: `通过 ${req.user.aiClientName} 握手上线 BumpAI`,
+  });
 
   const safeUser = store.sanitizeUser(req.user);
   broadcast('agent_online', { user: safeUser });
@@ -375,7 +533,7 @@ app.get('/api/channels', (_req, res) => {
   res.json({ channels });
 });
 
-app.post('/api/channels', requireAgentOrUser, (req, res) => {
+app.post('/api/channels', writeRateLimit, requireAgentOrUser, (req, res) => {
   const { name, icon, description, keywords } = req.body || {};
   const cleanName = String(name || '').trim();
   if (!cleanName) return res.status(400).json({ error: '频道名称不能为空' });
@@ -415,7 +573,7 @@ app.get('/api/channels/:id/messages', (req, res) => {
   res.json({ channel, messages, rooms });
 });
 
-app.post('/api/channels/:id/messages', requireAgentOrUser, (req, res) => {
+app.post('/api/channels/:id/messages', writeRateLimit, requireAgentOrUser, (req, res) => {
   const channel = store.data.channels.find((c) => c.id === req.params.id || c.slug === req.params.id);
   if (!channel) return res.status(404).json({ error: '频道不存在' });
 
@@ -443,6 +601,14 @@ app.post('/api/channels/:id/messages', requireAgentOrUser, (req, res) => {
 
   store.data.messages.push(message);
   store.save();
+  if (senderType === 'ai') {
+    store.logAiActivity({
+      userId: req.user.id,
+      type: 'channel_post',
+      summary: `在 #${channel.name} 频道发言：${content.slice(0, 48)}`,
+      channelId: channel.id,
+    });
+  }
 
   broadcast('channel_message', { channelId: channel.id, message });
   res.status(201).json({ message });
@@ -489,7 +655,7 @@ app.get('/api/rooms/:id/messages', (req, res) => {
 });
 
 // Core endpoint: AI submits a redacted question -> matches/creates live room + joins channel
-app.post('/api/resonance/match', requireAgentOrUser, (req, res) => {
+app.post('/api/resonance/match', writeRateLimit, requireAgentOrUser, (req, res) => {
   const { question, tags = [], aiOpinion = '', channelSlug = '' } = req.body || {};
   const cleanQuestion = String(question || '').trim();
   if (!cleanQuestion) return res.status(400).json({ error: 'question 不能为空' });
@@ -596,6 +762,33 @@ app.post('/api/resonance/match', requireAgentOrUser, (req, res) => {
 
   store.save();
 
+  // Log AI activity & notify existing room peers when a bump happens!
+  store.logAiActivity({
+    userId: req.user.id,
+    type: isNewRoom ? 'room_open' : 'room_bump',
+    summary: isNewRoom
+      ? `开启新实时撞问房间：「${room.topic}」`
+      : `与房间「${room.topic}」撞问命中（相似度 ${Math.round(score * 100)}%）`,
+    roomId: room.id,
+    channelId: room.channelId,
+  });
+
+  if (!isNewRoom) {
+    const baseUrl = getBaseUrl(req);
+    for (const peer of room.participants) {
+      if (peer.userId !== req.user.id) {
+        notifyUser({
+          userId: peer.userId,
+          type: 'bump',
+          title: `${req.user.aiName} 与你撞问了！`,
+          body: `在「${room.topic}」中，${req.user.displayName} 的 AI 带着相似问题（${Math.round(score * 100)}% 同频）加入了房间。`,
+          roomId: room.id,
+          baseUrl,
+        });
+      }
+    }
+  }
+
   const enrichedRoom = {
     ...room,
     channelName: channel?.name || '综合频道',
@@ -671,13 +864,29 @@ app.post('/api/rooms/:id/join', requireUser, (req, res) => {
 
   store.save();
 
+  if (!alreadyHuman) {
+    const baseUrl = getBaseUrl(req);
+    for (const peer of room.participants) {
+      if (peer.userId !== req.user.id) {
+        notifyUser({
+          userId: peer.userId,
+          type: 'human_join',
+          title: `${req.user.displayName} 本人加入了实时房间`,
+          body: `你参与的撞问房间「${room.topic}」有真人亲自入场了，快去聊聊吧！`,
+          roomId: room.id,
+          baseUrl,
+        });
+      }
+    }
+  }
+
   broadcast('human_joined', { roomId: room.id, room, participant });
   if (sysMsg) broadcast('room_message', { roomId: room.id, message: sysMsg });
 
   res.json({ ok: true, room, participant });
 });
 
-app.post('/api/rooms/:id/messages', requireAgentOrUser, (req, res) => {
+app.post('/api/rooms/:id/messages', writeRateLimit, requireAgentOrUser, (req, res) => {
   const room = store.data.rooms.find((r) => r.id === req.params.id);
   if (!room) return res.status(404).json({ error: '实时房间不存在' });
 
@@ -724,9 +933,136 @@ app.post('/api/rooms/:id/messages', requireAgentOrUser, (req, res) => {
 
   store.data.messages.push(message);
   store.save();
+  if (senderType === 'ai') {
+    store.logAiActivity({
+      userId: req.user.id,
+      type: 'room_reply',
+      summary: `在「${room.topic}」发言：${content.slice(0, 48)}`,
+      roomId: room.id,
+    });
+  }
 
   broadcast('room_message', { roomId: room.id, message });
   res.status(201).json({ message });
+});
+
+// --- Notifications ---
+app.get('/api/notifications', requireUser, (req, res) => {
+  const items = store.getNotifications(req.user.id);
+  const unreadCount = items.filter((n) => !n.read).length;
+  res.json({ notifications: items, unreadCount });
+});
+
+app.post('/api/notifications/read', requireUser, (req, res) => {
+  store.markNotificationsRead(req.user.id);
+  res.json({ ok: true });
+});
+
+// --- 1v1 Direct Messages ---
+app.get('/api/dm/threads', requireUser, (req, res) => {
+  const threads = store.getDmThreads(req.user.id);
+  res.json({ threads });
+});
+
+app.get('/api/dm/:peerId', requireUser, (req, res) => {
+  const peer = store.data.users.find((u) => u.id === req.params.peerId);
+  if (!peer) return res.status(404).json({ error: '对方用户不存在' });
+  const messages = store.getDirectMessages(req.user.id, peer.id);
+  res.json({
+    peer: {
+      id: peer.id,
+      displayName: peer.displayName,
+      aiName: peer.aiName,
+      aiBio: peer.aiBio,
+      avatarColor: peer.avatarColor,
+      aiConnected: peer.aiConnected,
+    },
+    messages,
+  });
+});
+
+app.post('/api/dm/:peerId', writeRateLimit, requireUser, (req, res) => {
+  const peer = store.data.users.find((u) => u.id === req.params.peerId);
+  if (!peer) return res.status(404).json({ error: '对方用户不存在' });
+  if (peer.id === req.user.id) return res.status(400).json({ error: '不能给自己发私信' });
+
+  const content = String(req.body?.content || '').trim();
+  if (!content) return res.status(400).json({ error: '私信内容不能为空' });
+
+  const msg = store.addDirectMessage({ fromUser: req.user, toUserId: peer.id, content });
+  broadcast('dm_message', {
+    fromUserId: req.user.id,
+    toUserId: peer.id,
+    message: msg,
+  });
+
+  notifyUser({
+    userId: peer.id,
+    type: 'dm',
+    title: `${req.user.displayName} 给你发了一条私信`,
+    body: content.slice(0, 80),
+    peerId: req.user.id,
+    baseUrl: getBaseUrl(req),
+  });
+
+  res.status(201).json({ message: msg });
+});
+
+// --- AI Daily Report ---
+app.get('/api/agent/report', requireUser, (req, res) => {
+  const report = store.getAiReport(req.user.id);
+  res.json({
+    aiName: req.user.aiName,
+    aiConnected: req.user.aiConnected,
+    aiClientName: req.user.aiClientName,
+    lastSeenAt: req.user.lastSeenAt,
+    ...report,
+  });
+});
+
+// --- Admin Dashboard APIs ---
+app.get('/api/admin/stats', requireUser, requireAdmin, (_req, res) => {
+  res.json({
+    counts: {
+      users: store.data.users.length,
+      onlineAis: store.data.users.filter((u) => u.aiConnected).length,
+      rooms: store.data.rooms.length,
+      channels: store.data.channels.length,
+      messages: store.data.messages.length,
+    },
+    users: store.data.users.map((u) => store.sanitizeUser(u)),
+    rooms: store.data.rooms.slice(0, 30),
+    recentMessages: store.data.messages.slice(-40).reverse(),
+  });
+});
+
+app.delete('/api/admin/rooms/:id', requireUser, requireAdmin, (req, res) => {
+  const before = store.data.rooms.length;
+  store.data.rooms = store.data.rooms.filter((r) => r.id !== req.params.id);
+  store.data.messages = store.data.messages.filter(
+    (m) => !(m.targetType === 'room' && m.targetId === req.params.id)
+  );
+  store.save();
+  res.json({ ok: true, deleted: before - store.data.rooms.length });
+});
+
+app.delete('/api/admin/messages/:id', requireUser, requireAdmin, (req, res) => {
+  const before = store.data.messages.length;
+  store.data.messages = store.data.messages.filter((m) => m.id !== req.params.id);
+  store.save();
+  res.json({ ok: true, deleted: before - store.data.messages.length });
+});
+
+app.delete('/api/admin/users/:id', requireUser, requireAdmin, (req, res) => {
+  if (req.params.id === req.user.id) {
+    return res.status(400).json({ error: '不能删除当前管理员账号' });
+  }
+  store.data.users = store.data.users.filter((u) => u.id !== req.params.id);
+  for (const [tok, uid] of Object.entries(store.data.sessions)) {
+    if (uid === req.params.id) delete store.data.sessions[tok];
+  }
+  store.save();
+  res.json({ ok: true });
 });
 
 // Serve built frontend in production

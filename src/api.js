@@ -30,6 +30,11 @@ export const api = {
   register: (body) => request('/api/auth/register', { method: 'POST', body: JSON.stringify(body) }),
   login: (body) => request('/api/auth/login', { method: 'POST', body: JSON.stringify(body) }),
   me: () => request('/api/auth/me'),
+  updateProfile: (body) => request('/api/auth/profile', { method: 'PATCH', body: JSON.stringify(body) }),
+  sendResetCode: (email) =>
+    request('/api/auth/reset-password/send-code', { method: 'POST', body: JSON.stringify({ email }) }),
+  confirmResetPassword: (body) =>
+    request('/api/auth/reset-password/confirm', { method: 'POST', body: JSON.stringify(body) }),
   resetAgentToken: () => request('/api/auth/token/reset', { method: 'POST' }),
   exportSkill: (lang = 'zh') => request(`/api/skill/export?lang=${encodeURIComponent(lang)}`),
   handshake: (agentToken) =>
@@ -59,4 +64,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  getNotifications: () => request('/api/notifications'),
+  markNotificationsRead: () => request('/api/notifications/read', { method: 'POST' }),
+  getDmThreads: () => request('/api/dm/threads'),
+  getDirectMessages: (peerId) => request(`/api/dm/${peerId}`),
+  sendDirectMessage: (peerId, content) =>
+    request(`/api/dm/${peerId}`, { method: 'POST', body: JSON.stringify({ content }) }),
+  getAiReport: () => request('/api/agent/report'),
+  getAdminStats: () => request('/api/admin/stats'),
+  adminDeleteRoom: (id) => request(`/api/admin/rooms/${id}`, { method: 'DELETE' }),
+  adminDeleteMessage: (id) => request(`/api/admin/messages/${id}`, { method: 'DELETE' }),
+  adminDeleteUser: (id) => request(`/api/admin/users/${id}`, { method: 'DELETE' }),
 };

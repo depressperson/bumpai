@@ -14,6 +14,11 @@ import {
   ArrowRight,
   LogIn,
   Home,
+  Bell,
+  MessageCircle,
+  Activity,
+  Settings,
+  Shield,
 } from 'lucide-react';
 import { api, getSessionToken, setSessionToken } from './api';
 import { useI18n, LanguageSwitcher, localizeChannel, localizeRoom, localizeMessage } from './i18n';
@@ -22,6 +27,10 @@ import LandingPage from './components/LandingPage';
 import AuthModal from './components/AuthModal';
 import SkillExportModal from './components/SkillExportModal';
 import ResonanceModal from './components/ResonanceModal';
+import ProfileModal from './components/ProfileModal';
+import DmModal from './components/DmModal';
+import AiReportModal from './components/AiReportModal';
+import AdminModal from './components/AdminModal';
 
 function formatTime(iso, lang) {
   if (!iso) return '';
@@ -40,6 +49,14 @@ export default function App() {
   const [authMode, setAuthMode] = useState('register');
   const [showSkillModal, setShowSkillModal] = useState(false);
   const [showResonanceModal, setShowResonanceModal] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showDmModal, setShowDmModal] = useState(false);
+  const [dmPeerId, setDmPeerId] = useState(null);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [showNotifPanel, setShowNotifPanel] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadNotifs, setUnreadNotifs] = useState(0);
   const [showNewChannel, setShowNewChannel] = useState(false);
 
   const [channels, setChannels] = useState([]);
@@ -60,8 +77,21 @@ export default function App() {
   const bottomRef = useRef(null);
   const activeViewRef = useRef(activeView);
   activeViewRef.current = activeView;
+  const userRef = useRef(user);
+  userRef.current = user;
   const tRef = useRef(t);
   tRef.current = t;
+
+  async function refreshNotifications() {
+    if (!getSessionToken()) return;
+    try {
+      const res = await api.getNotifications();
+      setNotifications(res.notifications || []);
+      setUnreadNotifs(res.unreadCount || 0);
+    } catch {
+      // ignore
+    }
+  }
 
   function showToast(msg) {
     setToast(msg);
@@ -111,6 +141,7 @@ export default function App() {
         try {
           const me = await api.me();
           setUser(me.user);
+          refreshNotifications();
         } catch {
           setSessionToken('');
         }
@@ -183,6 +214,14 @@ export default function App() {
 
     es.addEventListener('channel_created', () => {
       refreshLists().catch(() => {});
+    });
+
+    es.addEventListener('notification', (e) => {
+      const data = JSON.parse(e.data);
+      if (userRef.current && data.userId === userRef.current.id) {
+        refreshNotifications();
+        showToast(`🔔 ${data.notification.title}`);
+      }
     });
 
     return () => es.close();
@@ -361,6 +400,113 @@ export default function App() {
                     >
                       <Zap className="h-3.5 w-3.5" /> {t.simAskShort}
                     </button>
+                  </div>
+
+                  {/* Quick tools row: Notifications, DMs, AI Report, Profile, Admin */}
+                  <div className="mt-2.5 flex items-center justify-between border-t border-[#EFEAE0] pt-2.5">
+                    <div className="relative">
+                      <button
+                        onClick={() => {
+                          setShowNotifPanel((v) => !v);
+                          refreshNotifications();
+                        }}
+                        title={lang === 'zh' ? '撞问通知' : 'Notifications'}
+                        className="relative rounded-lg p-1.5 text-[#5C564E] hover:bg-[#EFEAE0] hover:text-[#141210]"
+                      >
+                        <Bell className="h-4 w-4" />
+                        {unreadNotifs > 0 && (
+                          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#E5482E] px-1 text-[9px] font-bold text-white">
+                            {unreadNotifs > 9 ? '9+' : unreadNotifs}
+                          </span>
+                        )}
+                      </button>
+
+                      {showNotifPanel && (
+                        <div className="absolute left-0 top-9 z-40 w-80 overflow-hidden rounded-2xl border border-[#E2DBD0] bg-white shadow-2xl">
+                          <div className="flex items-center justify-between border-b border-[#EFEAE0] px-4 py-2.5">
+                            <span className="text-xs font-bold text-[#141210]">
+                              {lang === 'zh' ? '撞问与消息通知' : 'Notifications'}
+                            </span>
+                            {unreadNotifs > 0 && (
+                              <button
+                                onClick={async () => {
+                                  await api.markNotificationsRead();
+                                  refreshNotifications();
+                                }}
+                                className="text-[11px] font-semibold text-[#E5482E] hover:underline"
+                              >
+                                {lang === 'zh' ? '全部已读' : 'Mark all read'}
+                              </button>
+                            )}
+                          </div>
+                          <div className="max-h-72 overflow-y-auto divide-y divide-[#EFEAE0]">
+                            {notifications.length === 0 ? (
+                              <div className="p-5 text-center text-xs text-[#8C8479]">
+                                {lang === 'zh' ? '暂无通知，有人与你撞问时会立刻提醒你' : 'No notifications yet'}
+                              </div>
+                            ) : (
+                              notifications.map((n) => (
+                                <button
+                                  key={n.id}
+                                  onClick={() => {
+                                    setShowNotifPanel(false);
+                                    if (n.peerId) {
+                                      setDmPeerId(n.peerId);
+                                      setShowDmModal(true);
+                                    } else if (n.roomId) {
+                                      setActiveView({ type: 'room', id: n.roomId });
+                                    }
+                                  }}
+                                  className={`block w-full px-4 py-3 text-left transition hover:bg-[#FAF8F4] ${
+                                    n.read ? '' : 'bg-[#FFF8F6]'
+                                  }`}
+                                >
+                                  <div className="text-xs font-bold text-[#141210]">{n.title}</div>
+                                  <div className="mt-0.5 line-clamp-2 text-[11px] text-[#5C564E]">{n.body}</div>
+                                </button>
+                              ))
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      onClick={() => {
+                        setDmPeerId(null);
+                        setShowDmModal(true);
+                      }}
+                      title={lang === 'zh' ? '1v1 私信' : 'Direct Messages'}
+                      className="rounded-lg p-1.5 text-[#5C564E] hover:bg-[#EFEAE0] hover:text-[#141210]"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                    </button>
+
+                    <button
+                      onClick={() => setShowReportModal(true)}
+                      title={lang === 'zh' ? 'AI 撞问战报' : 'AI Bump Report'}
+                      className="rounded-lg p-1.5 text-[#5C564E] hover:bg-[#EFEAE0] hover:text-[#E5482E]"
+                    >
+                      <Activity className="h-4 w-4" />
+                    </button>
+
+                    <button
+                      onClick={() => setShowProfileModal(true)}
+                      title={lang === 'zh' ? '编辑资料与提醒' : 'Edit Profile'}
+                      className="rounded-lg p-1.5 text-[#5C564E] hover:bg-[#EFEAE0] hover:text-[#141210]"
+                    >
+                      <Settings className="h-4 w-4" />
+                    </button>
+
+                    {user.role === 'admin' && (
+                      <button
+                        onClick={() => setShowAdminModal(true)}
+                        title="站长管理后台"
+                        className="rounded-lg p-1.5 text-[#E5482E] hover:bg-[#FFF6F4]"
+                      >
+                        <Shield className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -712,6 +858,20 @@ export default function App() {
                           {t.originalQuestion(p.questionAsked)}
                         </div>
                       )}
+                      {user && p.userId !== user.id && (
+                        <div className="mt-2 flex justify-end">
+                          <button
+                            onClick={() => {
+                              setDmPeerId(p.userId);
+                              setShowDmModal(true);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-1 text-[10px] font-semibold text-[#141210] hover:border-[#141210] hover:bg-white"
+                          >
+                            <MessageCircle className="h-3 w-3 text-[#E5482E]" />
+                            {lang === 'zh' ? '发私信' : 'DM'}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -799,6 +959,43 @@ export default function App() {
                 ? t.toastMatched(Math.round(res.similarity * 100))
                 : t.toastCreated
             );
+          }}
+        />
+      )}
+
+      {showProfileModal && user && (
+        <ProfileModal
+          user={user}
+          onClose={() => setShowProfileModal(false)}
+          onSaved={(updated) => {
+            setUser(updated);
+            refreshLists().catch(() => {});
+            showToast(lang === 'zh' ? '资料已更新' : 'Profile updated');
+          }}
+        />
+      )}
+
+      {showDmModal && user && (
+        <DmModal
+          user={user}
+          initialPeerId={dmPeerId}
+          onClose={() => setShowDmModal(false)}
+        />
+      )}
+
+      {showReportModal && user && (
+        <AiReportModal
+          onClose={() => setShowReportModal(false)}
+          onOpenRoom={(rid) => setActiveView({ type: 'room', id: rid })}
+        />
+      )}
+
+      {showAdminModal && user?.role === 'admin' && (
+        <AdminModal
+          onClose={() => setShowAdminModal(false)}
+          onDataChanged={() => {
+            refreshLists().catch(() => {});
+            loadView(activeView).catch(() => {});
           }}
         />
       )}

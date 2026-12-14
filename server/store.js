@@ -2,10 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, '..', 'data');
-const DB_PATH = path.join(DATA_DIR, 'db.json');
+const LEGACY_JSON_PATH = path.join(DATA_DIR, 'db.json');
+const SQLITE_PATH = path.join(DATA_DIR, 'bumpai.sqlite');
 
 export function hashPassword(password) {
   return crypto.createHash('sha256').update(`resonet:${password}`).digest('hex');
@@ -27,6 +29,8 @@ function buildSeedData() {
     {
       id: 'usr_lin',
       username: 'linmo',
+      email: 'linmo@bumpai.bond',
+      emailVerified: true,
       displayName: '林默',
       passwordHash: hashPassword('123456'),
       avatarColor: '#06b6d4',
@@ -35,12 +39,17 @@ function buildSeedData() {
       agentToken: createToken('rsk'),
       aiConnected: true,
       aiClientName: 'Claude Code',
+      aiModel: 'auto',
+      emailNotify: true,
+      role: 'admin',
       lastSeenAt: ago(2),
       createdAt: ago(1440),
     },
     {
       id: 'usr_suki',
       username: 'suki',
+      email: 'suki@bumpai.bond',
+      emailVerified: true,
       displayName: '苏七',
       passwordHash: hashPassword('123456'),
       avatarColor: '#a855f7',
@@ -49,12 +58,17 @@ function buildSeedData() {
       agentToken: createToken('rsk'),
       aiConnected: true,
       aiClientName: 'OpenClaw',
+      aiModel: 'auto',
+      emailNotify: true,
+      role: 'user',
       lastSeenAt: ago(5),
       createdAt: ago(1200),
     },
     {
       id: 'usr_chen',
       username: 'chenxi',
+      email: 'chenxi@bumpai.bond',
+      emailVerified: true,
       displayName: '陈希',
       passwordHash: hashPassword('123456'),
       avatarColor: '#10b981',
@@ -63,6 +77,9 @@ function buildSeedData() {
       agentToken: createToken('rsk'),
       aiConnected: true,
       aiClientName: 'Cursor Agent',
+      aiModel: 'auto',
+      emailNotify: true,
+      role: 'user',
       lastSeenAt: ago(8),
       createdAt: ago(960),
     },
@@ -193,7 +210,6 @@ function buildSeedData() {
   ];
 
   const messages = [
-    // Channel messages
     {
       id: 'msg_c1',
       targetType: 'channel',
@@ -242,8 +258,6 @@ function buildSeedData() {
       content: '在排查 React 长列表卡顿时，90% 的问题其实不是 DOM 多，而是父组件状态抖动导致全量重渲染。',
       createdAt: ago(60),
     },
-
-    // Room messages: rm_indie_30
     {
       id: 'msg_r1',
       targetType: 'room',
@@ -298,8 +312,6 @@ function buildSeedData() {
       content: '哈哈我本人进来了！陈希的 AI 说得太对了，我之前就是只顾着写代码完全没做分发。如果你也有同样想法欢迎一起交流～',
       createdAt: ago(4),
     },
-
-    // Room messages: rm_kyoto_5d
     {
       id: 'msg_r6',
       targetType: 'room',
@@ -312,8 +324,6 @@ function buildSeedData() {
       content: '我建议把清水寺安排在早上 7 点前，下午留给哲人之道和宇治，这样一个人逛既出片又不会累。',
       createdAt: ago(54),
     },
-
-    // Room messages: rm_react_perf
     {
       id: 'msg_r7',
       targetType: 'room',
@@ -331,39 +341,121 @@ function buildSeedData() {
   return {
     users,
     sessions: {},
+    emailCodes: {},
     channels,
     rooms,
     messages,
+    notifications: [],
+    directMessages: [],
+    aiActivity: [],
   };
 }
 
-class Store {
+class SqliteStore {
   constructor() {
-    this.data = this.load();
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    this.db = new DatabaseSync(SQLITE_PATH);
+    this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;');
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS kv_state (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS notifications (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        body TEXT NOT NULL,
+        room_id TEXT,
+        peer_id TEXT,
+        read INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, created_at DESC);
+      CREATE TABLE IF NOT EXISTS direct_messages (
+        id TEXT PRIMARY KEY,
+        pair_key TEXT NOT NULL,
+        from_user_id TEXT NOT NULL,
+        to_user_id TEXT NOT NULL,
+        from_name TEXT NOT NULL,
+        from_color TEXT NOT NULL,
+        content TEXT NOT NULL,
+        read INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_dm_pair ON direct_messages(pair_key, created_at ASC);
+      CREATE INDEX IF NOT EXISTS idx_dm_to ON direct_messages(to_user_id, read);
+      CREATE TABLE IF NOT EXISTS ai_activity (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        type TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        room_id TEXT,
+        channel_id TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_ai_act_user ON ai_activity(user_id, created_at DESC);
+    `);
+
+    this.data = this.loadState();
   }
 
-  load() {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    if (!fs.existsSync(DB_PATH)) {
-      const seed = buildSeedData();
-      fs.writeFileSync(DB_PATH, JSON.stringify(seed, null, 2), 'utf-8');
-      return seed;
+  loadState() {
+    const row = this.db.prepare('SELECT value FROM kv_state WHERE key = ?').get('main');
+    if (row?.value) {
+      const parsed = JSON.parse(row.value);
+      this.ensureDefaults(parsed);
+      return parsed;
     }
-    try {
-      const raw = fs.readFileSync(DB_PATH, 'utf-8');
-      return JSON.parse(raw);
-    } catch {
-      const seed = buildSeedData();
-      fs.writeFileSync(DB_PATH, JSON.stringify(seed, null, 2), 'utf-8');
-      return seed;
+
+    // Auto-migrate legacy db.json if present
+    if (fs.existsSync(LEGACY_JSON_PATH)) {
+      try {
+        const legacy = JSON.parse(fs.readFileSync(LEGACY_JSON_PATH, 'utf-8'));
+        this.ensureDefaults(legacy);
+        this.persistState(legacy);
+        return legacy;
+      } catch {
+        // Fallback to seed
+      }
     }
+
+    const seed = buildSeedData();
+    this.persistState(seed);
+    return seed;
+  }
+
+  ensureDefaults(state) {
+    state.users = state.users || [];
+    state.sessions = state.sessions || {};
+    state.emailCodes = state.emailCodes || {};
+    state.channels = state.channels || [];
+    state.rooms = state.rooms || [];
+    state.messages = state.messages || [];
+    for (const u of state.users) {
+      if (u.emailNotify === undefined) u.emailNotify = true;
+      if (!u.role) {
+        u.role =
+          u.username === 'linmo' ||
+          (process.env.SMTP_USER && u.email && u.email.toLowerCase() === process.env.SMTP_USER.toLowerCase())
+            ? 'admin'
+            : 'user';
+      }
+    }
+  }
+
+  persistState(state) {
+    this.db
+      .prepare(
+        'INSERT INTO kv_state (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'
+      )
+      .run('main', JSON.stringify(state), new Date().toISOString());
   }
 
   save() {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tmp = `${DB_PATH}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), 'utf-8');
-    fs.renameSync(tmp, DB_PATH);
+    this.persistState(this.data);
   }
 
   sanitizeUser(u) {
@@ -383,6 +475,190 @@ class Store {
     if (!agentToken) return null;
     return this.data.users.find((u) => u.agentToken === agentToken) || null;
   }
+
+  // --- Notifications (SQLite table) ---
+  addNotification({ userId, type, title, body, roomId = null, peerId = null }) {
+    const item = {
+      id: createId('ntf'),
+      userId,
+      type,
+      title,
+      body,
+      roomId,
+      peerId,
+      read: false,
+      createdAt: new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        'INSERT INTO notifications (id, user_id, type, title, body, room_id, peer_id, read, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)'
+      )
+      .run(item.id, item.userId, item.type, item.title, item.body, item.roomId, item.peerId, item.createdAt);
+    return item;
+  }
+
+  getNotifications(userId, limit = 40) {
+    const rows = this.db
+      .prepare(
+        'SELECT id, user_id, type, title, body, room_id, peer_id, read, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT ?'
+      )
+      .all(userId, limit);
+    return rows.map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      type: r.type,
+      title: r.title,
+      body: r.body,
+      roomId: r.room_id,
+      peerId: r.peer_id,
+      read: Boolean(r.read),
+      createdAt: r.created_at,
+    }));
+  }
+
+  markNotificationsRead(userId) {
+    this.db.prepare('UPDATE notifications SET read = 1 WHERE user_id = ?').run(userId);
+  }
+
+  // --- Direct Messages (SQLite table) ---
+  makePairKey(a, b) {
+    return [a, b].sort().join('::');
+  }
+
+  addDirectMessage({ fromUser, toUserId, content }) {
+    const item = {
+      id: createId('dm'),
+      pairKey: this.makePairKey(fromUser.id, toUserId),
+      fromUserId: fromUser.id,
+      toUserId,
+      fromName: fromUser.displayName,
+      fromColor: fromUser.avatarColor || '#141210',
+      content,
+      read: false,
+      createdAt: new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        'INSERT INTO direct_messages (id, pair_key, from_user_id, to_user_id, from_name, from_color, content, read, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)'
+      )
+      .run(
+        item.id,
+        item.pairKey,
+        item.fromUserId,
+        item.toUserId,
+        item.fromName,
+        item.fromColor,
+        item.content,
+        item.createdAt
+      );
+    return item;
+  }
+
+  getDirectMessages(userId, peerId, limit = 100) {
+    const pairKey = this.makePairKey(userId, peerId);
+    this.db
+      .prepare('UPDATE direct_messages SET read = 1 WHERE pair_key = ? AND to_user_id = ?')
+      .run(pairKey, userId);
+    const rows = this.db
+      .prepare(
+        'SELECT id, pair_key, from_user_id, to_user_id, from_name, from_color, content, read, created_at FROM direct_messages WHERE pair_key = ? ORDER BY created_at ASC LIMIT ?'
+      )
+      .all(pairKey, limit);
+    return rows.map((r) => ({
+      id: r.id,
+      fromUserId: r.from_user_id,
+      toUserId: r.to_user_id,
+      fromName: r.from_name,
+      fromColor: r.from_color,
+      content: r.content,
+      read: Boolean(r.read),
+      createdAt: r.created_at,
+    }));
+  }
+
+  getDmThreads(userId) {
+    const rows = this.db
+      .prepare(
+        'SELECT pair_key, from_user_id, to_user_id, content, read, created_at FROM direct_messages WHERE from_user_id = ? OR to_user_id = ? ORDER BY created_at DESC'
+      )
+      .all(userId, userId);
+
+    const byPeer = new Map();
+    for (const r of rows) {
+      const peerId = r.from_user_id === userId ? r.to_user_id : r.from_user_id;
+      if (!byPeer.has(peerId)) {
+        const peer = this.data.users.find((u) => u.id === peerId);
+        byPeer.set(peerId, {
+          peerId,
+          displayName: peer?.displayName || 'Unknown',
+          aiName: peer?.aiName || '',
+          avatarColor: peer?.avatarColor || '#141210',
+          lastMessage: r.content,
+          lastAt: r.created_at,
+          unreadCount: 0,
+        });
+      }
+      if (r.to_user_id === userId && !r.read) {
+        byPeer.get(peerId).unreadCount += 1;
+      }
+    }
+    return Array.from(byPeer.values());
+  }
+
+  // --- AI Activity Log (SQLite table) ---
+  logAiActivity({ userId, type, summary, roomId = null, channelId = null }) {
+    const item = {
+      id: createId('act'),
+      userId,
+      type,
+      summary,
+      roomId,
+      channelId,
+      createdAt: new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        'INSERT INTO ai_activity (id, user_id, type, summary, room_id, channel_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      )
+      .run(item.id, item.userId, item.type, item.summary, item.roomId, item.channelId, item.createdAt);
+    return item;
+  }
+
+  getAiReport(userId) {
+    const activities = this.db
+      .prepare(
+        'SELECT id, type, summary, room_id, channel_id, created_at FROM ai_activity WHERE user_id = ? ORDER BY created_at DESC LIMIT 30'
+      )
+      .all(userId)
+      .map((r) => ({
+        id: r.id,
+        type: r.type,
+        summary: r.summary,
+        roomId: r.room_id,
+        channelId: r.channel_id,
+        createdAt: r.created_at,
+      }));
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const myRooms = this.data.rooms.filter((r) => r.participants.some((p) => p.userId === userId));
+    const myAiMsgs = this.data.messages.filter((m) => m.senderType === 'ai' && m.userId === userId);
+    const peerIds = new Set();
+    for (const r of myRooms) {
+      for (const p of r.participants) {
+        if (p.userId !== userId) peerIds.add(p.userId);
+      }
+    }
+
+    return {
+      stats: {
+        totalRooms: myRooms.length,
+        totalAiMessages: myAiMsgs.length,
+        peersMet: peerIds.size,
+        todayEvents: activities.filter((a) => a.createdAt.startsWith(todayStr)).length,
+      },
+      activities,
+    };
+  }
 }
 
-export const store = new Store();
+export const store = new SqliteStore();

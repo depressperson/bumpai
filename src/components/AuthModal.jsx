@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Sparkles, UserPlus, LogIn, X, Mail, ShieldCheck } from 'lucide-react';
+import { Sparkles, UserPlus, LogIn, X, Mail, ShieldCheck, KeyRound } from 'lucide-react';
 import { api, setSessionToken } from '../api';
 import BumpLogo from './BumpLogo';
 import { useI18n } from '../i18n';
 
 export default function AuthModal({ initialMode = 'register', onSuccess, onClose }) {
-  const { t } = useI18n();
-  const [mode, setMode] = useState(initialMode);
+  const { lang, t } = useI18n();
+  const isZh = lang === 'zh';
+  const [mode, setMode] = useState(initialMode); // 'register' | 'login' | 'reset'
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -38,7 +39,10 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
     }
     setSendingCode(true);
     try {
-      const res = await api.sendCode(email.trim());
+      const res =
+        mode === 'reset'
+          ? await api.sendResetCode(email.trim())
+          : await api.sendCode(email.trim());
       setInfo(res.message || 'Verification code sent');
       if (res.devCode) setCode(res.devCode);
       setCooldown(60);
@@ -52,14 +56,24 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    setInfo('');
     setLoading(true);
     try {
-      const res =
-        mode === 'register'
-          ? await api.register({ username, email, code, password, displayName, aiName })
-          : await api.login({ username, password });
-      setSessionToken(res.sessionToken);
-      onSuccess(res.user, mode === 'register');
+      if (mode === 'reset') {
+        const res = await api.confirmResetPassword({ email, code, newPassword: password });
+        setInfo(res.message || (isZh ? '密码重置成功，请登录' : 'Password reset! Please sign in.'));
+        setMode('login');
+        setUsername(email);
+        setPassword('');
+        setCode('');
+      } else {
+        const res =
+          mode === 'register'
+            ? await api.register({ username, email, code, password, displayName, aiName })
+            : await api.login({ username, password });
+        setSessionToken(res.sessionToken);
+        onSuccess(res.user, mode === 'register');
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -82,7 +96,7 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141210]/45 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141210]/45 p-4">
       <div className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-[#E2DBD0] bg-[#FAF8F4] p-6 shadow-2xl">
         <button
           onClick={onClose}
@@ -94,59 +108,65 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
         <div className="mb-5 flex items-center gap-3">
           <BumpLogo size={40} />
           <div>
-            <h2 className="font-editorial text-2xl font-bold text-[#141210]">{t.authTitle}</h2>
+            <h2 className="font-editorial text-2xl font-bold text-[#141210]">
+              {mode === 'reset' ? (isZh ? '重置登录密码' : 'Reset Password') : t.authTitle}
+            </h2>
             <p className="text-xs text-[#5C564E]">{t.authSub}</p>
           </div>
         </div>
 
-        <div className="mb-5 grid grid-cols-2 rounded-2xl border border-[#E2DBD0] bg-[#EFEAE0]/70 p-1">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('register');
-              setError('');
-              setInfo('');
-            }}
-            className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
-              mode === 'register'
-                ? 'bg-white text-[#141210] shadow-xs'
-                : 'text-[#5C564E] hover:text-[#141210]'
-            }`}
-          >
-            <UserPlus className="h-3.5 w-3.5" /> {t.authTabRegister}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login');
-              setError('');
-              setInfo('');
-            }}
-            className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
-              mode === 'login'
-                ? 'bg-white text-[#141210] shadow-xs'
-                : 'text-[#5C564E] hover:text-[#141210]'
-            }`}
-          >
-            <LogIn className="h-3.5 w-3.5" /> {t.authTabLogin}
-          </button>
-        </div>
+        {mode !== 'reset' && (
+          <div className="mb-5 grid grid-cols-2 rounded-2xl border border-[#E2DBD0] bg-[#EFEAE0]/70 p-1">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('register');
+                setError('');
+                setInfo('');
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
+                mode === 'register'
+                  ? 'bg-white text-[#141210] shadow-xs'
+                  : 'text-[#5C564E] hover:text-[#141210]'
+              }`}
+            >
+              <UserPlus className="h-3.5 w-3.5" /> {t.authTabRegister}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError('');
+                setInfo('');
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
+                mode === 'login'
+                  ? 'bg-white text-[#141210] shadow-xs'
+                  : 'text-[#5C564E] hover:text-[#141210]'
+              }`}
+            >
+              <LogIn className="h-3.5 w-3.5" /> {t.authTabLogin}
+            </button>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-[#141210]">
-              {mode === 'register' ? t.authUsername : t.authUsernameOrEmail}
-            </label>
-            <input
-              required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder={mode === 'register' ? t.authUsernamePh : t.authUsernameOrEmailPh}
-              className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
-            />
-          </div>
+          {mode !== 'reset' && (
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-[#141210]">
+                {mode === 'register' ? t.authUsername : t.authUsernameOrEmail}
+              </label>
+              <input
+                required
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder={mode === 'register' ? t.authUsernamePh : t.authUsernameOrEmailPh}
+                className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
+              />
+            </div>
+          )}
 
-          {mode === 'register' && (
+          {(mode === 'register' || mode === 'reset') && (
             <>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authEmail}</label>
@@ -191,7 +211,24 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authPassword}</label>
+            <div className="mb-1 flex items-center justify-between">
+              <label className="block text-xs font-semibold text-[#141210]">
+                {mode === 'reset' ? (isZh ? '新密码' : 'New Password') : t.authPassword}
+              </label>
+              {mode === 'login' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('reset');
+                    setError('');
+                    setInfo('');
+                  }}
+                  className="text-[11px] font-medium text-[#E5482E] hover:underline"
+                >
+                  {isZh ? '忘记密码？' : 'Forgot password?'}
+                </button>
+              )}
+            </div>
             <input
               required
               type="password"
@@ -242,20 +279,38 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
             type="submit"
             className="tactile-btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold disabled:opacity-55"
           >
-            <Sparkles className="h-4 w-4" />
-            {loading ? t.authSubmitting : mode === 'register' ? t.authSubmitRegister : t.authSubmitLogin}
+            {mode === 'reset' ? <KeyRound className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+            {loading
+              ? t.authSubmitting
+              : mode === 'reset'
+              ? isZh
+                ? '确认重置密码'
+                : 'Reset Password'
+              : mode === 'register'
+              ? t.authSubmitRegister
+              : t.authSubmitLogin}
           </button>
         </form>
 
         <div className="mt-4 border-t border-[#E2DBD0] pt-4 text-center">
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleDemoLogin}
-            className="text-xs font-medium text-[#5C564E] hover:text-[#E5482E] hover:underline"
-          >
-            {t.authDemoLogin}
-          </button>
+          {mode === 'reset' ? (
+            <button
+              type="button"
+              onClick={() => setMode('login')}
+              className="text-xs font-medium text-[#5C564E] hover:text-[#141210] hover:underline"
+            >
+              {isZh ? '返回登录' : 'Back to Sign In'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleDemoLogin}
+              className="text-xs font-medium text-[#5C564E] hover:text-[#E5482E] hover:underline"
+            >
+              {t.authDemoLogin}
+            </button>
+          )}
         </div>
       </div>
     </div>
