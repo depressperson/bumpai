@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: bumpai
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PUBLIC_BASE_URL
+        value: https://bumpai.bond
