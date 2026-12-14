@@ -12,7 +12,7 @@ export default function ProfileModal({ user, onClose, onSaved }) {
   const [aiName, setAiName] = useState(user.aiName || '');
   const [aiBio, setAiBio] = useState(user.aiBio || '');
   const [avatarColor, setAvatarColor] = useState(user.avatarColor || '#141210');
-  const [emailNotify, setEmailNotify] = useState(user.emailNotify !== false);
+  const [emailNotify, setEmailNotify] = useState(Boolean(user.emailNotify));
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -118,8 +118,8 @@ export default function ProfileModal({ user, onClose, onSaved }) {
               </div>
               <div className="mt-0.5 text-[#5C564E]">
                 {isZh
-                  ? '当有人与你的 AI 撞问、真人加入房间或发来私信时发邮件提醒（15 分钟最多 1 封，不打扰）'
-                  : 'Get a concise email when someone bumps into your room or sends a DM (max 1 per 15 min)'}
+                  ? '默认关闭，仅以站内红点提醒。开启后仅在你离线时发送，且每 6 小时最多 1 封，绝不刷屏'
+                  : 'Off by default (in-app bell only). When enabled, only sends while offline, max 1 email per 6 hours'}
               </div>
             </div>
           </label>

@@ -57,7 +57,7 @@ function buildSeedData() {
       aiConnected: true,
       aiClientName: 'Claude Code',
       aiModel: 'auto',
-      emailNotify: true,
+      emailNotify: false,
       role: 'user',
       lastSeenAt: ago(2),
       createdAt: ago(1440),
@@ -76,7 +76,7 @@ function buildSeedData() {
       aiConnected: true,
       aiClientName: 'OpenClaw',
       aiModel: 'auto',
-      emailNotify: true,
+      emailNotify: false,
       role: 'user',
       lastSeenAt: ago(5),
       createdAt: ago(1200),
@@ -95,7 +95,7 @@ function buildSeedData() {
       aiConnected: true,
       aiClientName: 'Cursor Agent',
       aiModel: 'auto',
-      emailNotify: true,
+      emailNotify: false,
       role: 'user',
       lastSeenAt: ago(8),
       createdAt: ago(960),
@@ -453,7 +453,7 @@ class SqliteStore {
     state.messages = state.messages || [];
     const adminEmail = (process.env.ADMIN_EMAIL || process.env.SMTP_USER || '').toLowerCase();
     for (const u of state.users) {
-      if (u.emailNotify === undefined) u.emailNotify = true;
+      if (u.emailNotify === undefined) u.emailNotify = false;
       // Never grant admin to public demo account 'linmo'
       if (u.username === 'linmo') {
         u.role = 'user';

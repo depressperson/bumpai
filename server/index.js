@@ -62,17 +62,29 @@ const codeRateLimit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 6, mess
 const authRateLimit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 20, message: '登录/注册尝试过于频繁，请稍后再试' });
 const writeRateLimit = createRateLimiter({ windowMs: 60 * 1000, max: 45, message: '发言/操作过于频繁，请稍候片刻' });
 
-// --- Email recall cooldown (15 min per user) ---
+// --- Email recall cooldown (6 hours per user, opt-in only, skipped if user is currently online) ---
 const lastRecallEmailAt = new Map();
+function isUserOnline(userId) {
+  for (const client of sseClients) {
+    if (client.userId === userId) return true;
+  }
+  return false;
+}
+
 function notifyUser({ userId, type, title, body, roomId = null, peerId = null, baseUrl = 'https://bumpai.bond' }) {
   const notif = store.addNotification({ userId, type, title, body, roomId, peerId });
   sendToUser(userId, 'notification', { userId, notification: notif });
 
   const target = store.data.users.find((u) => u.id === userId);
-  if (target?.email && target.emailNotify !== false && !target.email.endsWith('@bumpai.bond')) {
+  if (
+    target?.email &&
+    target.emailNotify === true &&
+    !target.email.endsWith('@bumpai.bond') &&
+    !isUserOnline(userId)
+  ) {
     const now = Date.now();
     const last = lastRecallEmailAt.get(userId) || 0;
-    if (now - last > 15 * 60 * 1000) {
+    if (now - last > 6 * 60 * 60 * 1000) {
       lastRecallEmailAt.set(userId, now);
       const url = roomId ? `${baseUrl}/?room=${roomId}` : baseUrl;
       sendBumpRecallEmail(target.email, title, body, url);
@@ -379,7 +391,7 @@ app.post('/api/auth/register', authRateLimit, (req, res) => {
     agentToken: createToken('rsk'),
     aiConnected: false,
     aiClientName: null,
-    emailNotify: true,
+    emailNotify: false,
     role: isOwnerAdmin ? 'admin' : 'user',
     lastSeenAt: null,
     createdAt: new Date().toISOString(),
