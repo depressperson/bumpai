@@ -71,6 +71,60 @@ function requireAgentOrUser(req, res, next) {
   return res.status(401).json({ error: '无效的 Token（需要用户登录态或 Agent Token）' });
 }
 
+// --- IP-based Language Detection ---
+const ZH_COUNTRIES = new Set(['CN', 'HK', 'MO', 'TW', 'SG']);
+const ipLocaleCache = new Map();
+
+function getClientIp(req) {
+  const xff = req.headers['x-forwarded-for'];
+  const raw = (typeof xff === 'string' ? xff.split(',')[0] : '') || req.headers['x-real-ip'] || req.ip || '';
+  return raw.trim().replace(/^::ffff:/, '');
+}
+
+function isPrivateIp(ip) {
+  if (!ip) return true;
+  return (
+    ip === '127.0.0.1' ||
+    ip === '::1' ||
+    ip.startsWith('10.') ||
+    ip.startsWith('192.168.') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(ip)
+  );
+}
+
+function langFromHeader(req) {
+  const accept = String(req.headers['accept-language'] || '').toLowerCase();
+  return accept.includes('zh') ? 'zh' : 'en';
+}
+
+app.get('/api/locale', async (req, res) => {
+  const ip = getClientIp(req);
+  if (isPrivateIp(ip)) {
+    return res.json({ lang: langFromHeader(req), countryCode: null, source: 'header' });
+  }
+
+  const cached = ipLocaleCache.get(ip);
+  if (cached && Date.now() - cached.ts < 24 * 60 * 60 * 1000) {
+    return res.json({ lang: cached.lang, countryCode: cached.countryCode, source: 'ip-cache' });
+  }
+
+  try {
+    const resp = await fetch(`http://ip-api.com/json/${encodeURIComponent(ip)}?fields=status,countryCode`, {
+      signal: AbortSignal.timeout(1800),
+    });
+    const data = await resp.json();
+    if (data?.status === 'success' && data.countryCode) {
+      const lang = ZH_COUNTRIES.has(data.countryCode) ? 'zh' : 'en';
+      ipLocaleCache.set(ip, { lang, countryCode: data.countryCode, ts: Date.now() });
+      return res.json({ lang, countryCode: data.countryCode, source: 'ip' });
+    }
+  } catch {
+    // Fallback to Accept-Language on network timeout
+  }
+
+  res.json({ lang: langFromHeader(req), countryCode: null, source: 'header-fallback' });
+});
+
 // --- Health ---
 app.get('/api/health', (_req, res) => {
   res.json({
@@ -255,9 +309,10 @@ app.post('/api/auth/token/reset', requireUser, (req, res) => {
 // --- Skill Export ---
 app.get('/api/skill/export', requireUser, (req, res) => {
   const baseUrl = getBaseUrl(req);
-  const markdown = generateSkillMarkdown(req.user, baseUrl);
-  const oneLinePrompt = generateOneLinePrompt(req.user, baseUrl);
-  const skillUrl = `${baseUrl}/api/skills/${req.user.agentToken}/SKILL.md`;
+  const lang = req.query.lang === 'en' ? 'en' : 'zh';
+  const markdown = generateSkillMarkdown(req.user, baseUrl, lang);
+  const oneLinePrompt = generateOneLinePrompt(req.user, baseUrl, lang);
+  const skillUrl = `${baseUrl}/api/skills/${req.user.agentToken}/SKILL.md${lang === 'en' ? '?lang=en' : ''}`;
   res.json({ markdown, oneLinePrompt, skillUrl });
 });
 
@@ -266,7 +321,8 @@ app.get('/api/skills/:agentToken/SKILL.md', (req, res) => {
   const user = store.findUserByAgentToken(req.params.agentToken);
   if (!user) return res.status(404).type('text/plain').send('# Invalid or expired BumpAI Agent Token\n');
   const baseUrl = getBaseUrl(req);
-  res.type('text/markdown; charset=utf-8').send(generateSkillMarkdown(user, baseUrl));
+  const lang = req.query.lang === 'en' ? 'en' : 'zh';
+  res.type('text/markdown; charset=utf-8').send(generateSkillMarkdown(user, baseUrl, lang));
 });
 
 // --- Agent Handshake ---

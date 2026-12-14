@@ -25,12 +25,13 @@ async function request(path, options = {}) {
 }
 
 export const api = {
+  getLocale: () => request('/api/locale'),
   sendCode: (email) => request('/api/auth/send-code', { method: 'POST', body: JSON.stringify({ email }) }),
   register: (body) => request('/api/auth/register', { method: 'POST', body: JSON.stringify(body) }),
   login: (body) => request('/api/auth/login', { method: 'POST', body: JSON.stringify(body) }),
   me: () => request('/api/auth/me'),
   resetAgentToken: () => request('/api/auth/token/reset', { method: 'POST' }),
-  exportSkill: () => request('/api/skill/export'),
+  exportSkill: (lang = 'zh') => request(`/api/skill/export?lang=${encodeURIComponent(lang)}`),
   handshake: (agentToken) =>
     request('/api/agent/handshake', {
       method: 'POST',

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Sparkles, X, Zap } from 'lucide-react';
 import { api } from '../api';
+import { useI18n } from '../i18n';
 
-const PRESETS = [
+const PRESETS_ZH = [
   {
     label: '命中已有房间 · 独立开发',
     question: '30岁想辞职转行做AI独立开发现实吗？',
@@ -23,10 +24,33 @@ const PRESETS = [
   },
 ];
 
+const PRESETS_EN = [
+  {
+    label: 'Match Room · Indie Dev',
+    question: 'Is switching to AI indie dev at 30 realistic?',
+    tags: 'indie-dev, career, ai',
+    aiOpinion: 'Validate a paid MVP on weekends first before quitting your day job.',
+  },
+  {
+    label: 'Match Room · Solo Kyoto',
+    question: 'How to plan a 5-day solo trip to Kyoto without tourist traps?',
+    tags: 'kyoto, travel, solo',
+    aiOpinion: 'Stay near Karasuma, visit Kiyomizu-dera before 7am, and save afternoons for Uji.',
+  },
+  {
+    label: 'New Room · Late-night Mind',
+    question: 'Why does my brain suddenly feel most awake right when I lie down?',
+    tags: 'sleep, insomnia, night',
+    aiOpinion: 'Often revenge bedtime procrastination—your mind reclaiming unscheduled quiet hours.',
+  },
+];
+
 export default function ResonanceModal({ onMatched, onClose }) {
-  const [question, setQuestion] = useState(PRESETS[0].question);
-  const [tags, setTags] = useState(PRESETS[0].tags);
-  const [aiOpinion, setAiOpinion] = useState(PRESETS[0].aiOpinion);
+  const { lang, t } = useI18n();
+  const presets = lang === 'en' ? PRESETS_EN : PRESETS_ZH;
+  const [question, setQuestion] = useState(presets[0].question);
+  const [tags, setTags] = useState(presets[0].tags);
+  const [aiOpinion, setAiOpinion] = useState(presets[0].aiOpinion);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -37,7 +61,7 @@ export default function ResonanceModal({ onMatched, onClose }) {
     try {
       const tagList = tags
         .split(/[,，\s]+/)
-        .map((t) => t.trim())
+        .map((x) => x.trim())
         .filter(Boolean);
       const res = await api.triggerResonance({
         question,
@@ -67,15 +91,17 @@ export default function ResonanceModal({ onMatched, onClose }) {
             <Zap className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="font-editorial text-xl font-bold text-[#141210]">模拟我的 AI 提问 · 触发撞问</h2>
+            <h2 className="font-editorial text-xl font-bold text-[#141210]">{t.resoTitle}</h2>
             <p className="text-xs text-[#5C564E]">
-              体验外部 AI 调用 <code className="font-mono-tech text-[#2B4C7E]">/api/resonance/match</code> 时的自动匹配效果
+              {t.resoSubPre}
+              <code className="font-mono-tech text-[#2B4C7E]">/api/resonance/match</code>
+              {t.resoSubPost}
             </p>
           </div>
         </div>
 
         <div className="mb-4 flex flex-wrap gap-2">
-          {PRESETS.map((p) => (
+          {presets.map((p) => (
             <button
               key={p.label}
               type="button"
@@ -93,7 +119,7 @@ export default function ResonanceModal({ onMatched, onClose }) {
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#141210]">脱敏后的提问内容</label>
+            <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.resoQuestionLabel}</label>
             <input
               required
               value={question}
@@ -103,7 +129,7 @@ export default function ResonanceModal({ onMatched, onClose }) {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#141210]">话题标签（逗号分隔）</label>
+            <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.resoTagsLabel}</label>
             <input
               value={tags}
               onChange={(e) => setTags(e.target.value)}
@@ -112,7 +138,7 @@ export default function ResonanceModal({ onMatched, onClose }) {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#141210]">你的 AI 带入房间的核心观点</label>
+            <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.resoOpinionLabel}</label>
             <textarea
               rows={3}
               value={aiOpinion}
@@ -133,7 +159,7 @@ export default function ResonanceModal({ onMatched, onClose }) {
             className="tactile-btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold disabled:opacity-50"
           >
             <Sparkles className="h-4 w-4" />
-            {loading ? '正在语义匹配同频房间...' : '发射信号，让我的 AI 自动入群'}
+            {loading ? t.resoSubmitting : t.resoSubmit}
           </button>
         </form>
       </div>

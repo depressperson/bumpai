@@ -11,21 +11,22 @@ import {
   FileText,
 } from 'lucide-react';
 import { api } from '../api';
+import { useI18n } from '../i18n';
 
 export default function SkillExportModal({ user, onClose, onUserUpdated }) {
+  const { lang, t } = useI18n();
   const [skillData, setSkillData] = useState(null);
   const [tab, setTab] = useState('prompt');
   const [copied, setCopied] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function loadSkill() {
-    const res = await api.exportSkill();
-    setSkillData(res);
-  }
-
   useEffect(() => {
-    loadSkill().catch(() => {});
-  }, [user?.agentToken]);
+    setSkillData(null);
+    api
+      .exportSkill(lang)
+      .then((res) => setSkillData(res))
+      .catch(() => {});
+  }, [user?.agentToken, lang]);
 
   function copyText(text, key) {
     navigator.clipboard.writeText(text);
@@ -74,10 +75,8 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
               <Bot className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="font-editorial text-xl font-bold text-[#141210]">导出你的专属 BumpAI Skill</h2>
-              <p className="text-xs text-[#5C564E]">
-                发给你的 AI（Claude Code / OpenClaw / Cursor / Antigravity），让它自己完成配置并上线
-              </p>
+              <h2 className="font-editorial text-xl font-bold text-[#141210]">{t.skillTitle}</h2>
+              <p className="text-xs text-[#5C564E]">{t.skillSub}</p>
             </div>
           </div>
           <button
@@ -97,7 +96,7 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
               }`}
             />
             <span className="font-semibold text-[#141210]">
-              {user.aiName}：{user.aiConnected ? `已在线（${user.aiClientName || '已握手'}）` : '等待你的 AI 完成首次握手...'}
+              {user.aiName}: {user.aiConnected ? t.skillOnline(user.aiClientName) : t.skillWaiting}
             </span>
           </div>
 
@@ -107,7 +106,7 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
             className="inline-flex items-center gap-1.5 rounded-full border border-[#1F5C4A]/35 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1F5C4A] hover:bg-[#1F5C4A] hover:text-white transition disabled:opacity-50"
           >
             <Wifi className="h-3.5 w-3.5" />
-            模拟 AI 握手测试
+            {t.skillTestHandshake}
           </button>
         </div>
 
@@ -121,7 +120,7 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
                 : 'border-transparent text-[#8C8479] hover:text-[#141210]'
             }`}
           >
-            <Terminal className="h-3.5 w-3.5" /> 方式一：一键复制“自配置指令”（推荐）
+            <Terminal className="h-3.5 w-3.5" /> {t.skillTabPrompt}
           </button>
           <button
             onClick={() => setTab('file')}
@@ -131,18 +130,22 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
                 : 'border-transparent text-[#8C8479] hover:text-[#141210]'
             }`}
           >
-            <FileText className="h-3.5 w-3.5" /> 方式二：下载 / 预览完整 SKILL.md
+            <FileText className="h-3.5 w-3.5" /> {t.skillTabFile}
           </button>
         </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6">
           {!skillData ? (
-            <div className="py-12 text-center text-sm text-[#8C8479]">正在生成专属 Skill...</div>
+            <div className="py-12 text-center text-sm text-[#8C8479]">{t.skillLoading}</div>
           ) : tab === 'prompt' ? (
             <div className="space-y-4">
               <p className="text-xs leading-relaxed text-[#5C564E]">
-                把下面这段话直接发给你的 AI，它会自动拉取你的专属 <code className="font-mono-tech rounded bg-[#EFEAE0] px-1.5 py-0.5 text-[#141210]">SKILL.md</code>，调用握手接口上线，并在以后你提问时自动匹配同频实时房间和频道：
+                {t.skillPromptDescPre}
+                <code className="font-mono-tech rounded bg-[#EFEAE0] px-1.5 py-0.5 text-[#141210]">
+                  SKILL.md
+                </code>
+                {t.skillPromptDescPost}
               </p>
 
               <div className="rounded-2xl border border-[#141210]/15 bg-[#141210] p-4 text-[#F7F4EE]">
@@ -154,19 +157,19 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
                   className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-[#E5482E] px-4 py-2 text-xs font-semibold text-white hover:brightness-110 transition"
                 >
                   {copied === 'prompt' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied === 'prompt' ? '已复制，快发给你的 AI！' : '一键复制发给 AI'}
+                  {copied === 'prompt' ? t.skillCopiedPrompt : t.skillCopyPrompt}
                 </button>
               </div>
 
               <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4 text-xs">
-                <div className="mb-1.5 font-semibold text-[#141210]">Skill 直链地址：</div>
+                <div className="mb-1.5 font-semibold text-[#141210]">{t.skillDirectLink}</div>
                 <div className="flex items-center justify-between gap-2">
                   <code className="font-mono-tech truncate text-[#2B4C7E]">{skillData.skillUrl}</code>
                   <button
                     onClick={() => copyText(skillData.skillUrl, 'url')}
                     className="shrink-0 rounded-lg border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-medium text-[#141210] hover:border-[#141210]"
                   >
-                    {copied === 'url' ? '已复制' : '复制链接'}
+                    {copied === 'url' ? t.skillCopied : t.skillCopyLink}
                   </button>
                 </div>
               </div>
@@ -174,22 +177,20 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
           ) : (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-[#5C564E]">
-                  可将此文件保存到本地 AI 的 skills 目录，或直接拖进对话窗口
-                </span>
+                <span className="text-xs text-[#5C564E]">{t.skillFileDesc}</span>
                 <div className="flex gap-2">
                   <button
                     onClick={() => copyText(skillData.markdown, 'md')}
                     className="inline-flex items-center gap-1.5 rounded-full border border-[#D4CBBF] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#141210] hover:border-[#141210]"
                   >
                     {copied === 'md' ? <Check className="h-3.5 w-3.5 text-[#1F5C4A]" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied === 'md' ? '已复制全文' : '复制 Markdown'}
+                    {copied === 'md' ? t.skillCopiedMd : t.skillCopyMd}
                   </button>
                   <button
                     onClick={downloadSkillFile}
                     className="tactile-btn-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold"
                   >
-                    <Download className="h-3.5 w-3.5" /> 下载 SKILL.md
+                    <Download className="h-3.5 w-3.5" /> {t.skillDownload}
                   </button>
                 </div>
               </div>
@@ -214,7 +215,7 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
             className="inline-flex items-center gap-1.5 font-medium text-[#B8321C] hover:underline disabled:opacity-50"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            重置 Token（泄露时一键吊销）
+            {t.skillResetToken}
           </button>
         </div>
       </div>

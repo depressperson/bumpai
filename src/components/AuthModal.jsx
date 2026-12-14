@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Sparkles, UserPlus, LogIn, X, Mail, ShieldCheck } from 'lucide-react';
 import { api, setSessionToken } from '../api';
 import BumpLogo from './BumpLogo';
+import { useI18n } from '../i18n';
 
 export default function AuthModal({ initialMode = 'register', onSuccess, onClose }) {
+  const { t } = useI18n();
   const [mode, setMode] = useState(initialMode);
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -23,21 +25,21 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
 
   useEffect(() => {
     if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
+    const tmr = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(tmr);
   }, [cooldown]);
 
   async function handleSendCode() {
     setError('');
     setInfo('');
     if (!email.trim()) {
-      setError('请先输入你的邮箱地址');
+      setError(t.authNeedEmail);
       return;
     }
     setSendingCode(true);
     try {
       const res = await api.sendCode(email.trim());
-      setInfo(res.message || '验证码已发送，请查收邮箱');
+      setInfo(res.message || 'Verification code sent');
       if (res.devCode) setCode(res.devCode);
       setCooldown(60);
     } catch (err) {
@@ -92,8 +94,8 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
         <div className="mb-5 flex items-center gap-3">
           <BumpLogo size={40} />
           <div>
-            <h2 className="font-editorial text-2xl font-bold text-[#141210]">加入 BumpAI</h2>
-            <p className="text-xs text-[#5C564E]">bumpai.bond · 注册并领取你的专属 AI Skill</p>
+            <h2 className="font-editorial text-2xl font-bold text-[#141210]">{t.authTitle}</h2>
+            <p className="text-xs text-[#5C564E]">{t.authSub}</p>
           </div>
         </div>
 
@@ -111,7 +113,7 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
                 : 'text-[#5C564E] hover:text-[#141210]'
             }`}
           >
-            <UserPlus className="h-3.5 w-3.5" /> 邮箱验证注册
+            <UserPlus className="h-3.5 w-3.5" /> {t.authTabRegister}
           </button>
           <button
             type="button"
@@ -126,20 +128,20 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
                 : 'text-[#5C564E] hover:text-[#141210]'
             }`}
           >
-            <LogIn className="h-3.5 w-3.5" /> 已有账号登录
+            <LogIn className="h-3.5 w-3.5" /> {t.authTabLogin}
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
             <label className="mb-1 block text-xs font-semibold text-[#141210]">
-              {mode === 'register' ? '用户名' : '用户名或邮箱'}
+              {mode === 'register' ? t.authUsername : t.authUsernameOrEmail}
             </label>
             <input
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder={mode === 'register' ? '例如：alex' : '输入用户名或注册邮箱'}
+              placeholder={mode === 'register' ? t.authUsernamePh : t.authUsernameOrEmailPh}
               className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
             />
           </div>
@@ -147,7 +149,7 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
           {mode === 'register' && (
             <>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#141210]">邮箱地址</label>
+                <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authEmail}</label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
                     <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C8479]" />
@@ -156,7 +158,7 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@qq.com"
+                      placeholder="name@example.com"
                       className="w-full rounded-xl border border-[#D4CBBF] bg-white py-2.5 pl-9 pr-3 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
                     />
                   </div>
@@ -166,13 +168,13 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
                     onClick={handleSendCode}
                     className="shrink-0 rounded-xl border border-[#141210] bg-white px-3.5 py-2 text-xs font-semibold text-[#141210] transition hover:bg-[#141210] hover:text-white disabled:opacity-45"
                   >
-                    {sendingCode ? '发送中...' : cooldown > 0 ? `${cooldown}s 后重发` : '发送验证码'}
+                    {sendingCode ? t.authSending : cooldown > 0 ? t.authResend(cooldown) : t.authSendCode}
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#141210]">邮箱验证码（6 位）</label>
+                <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authCodeLabel}</label>
                 <div className="relative">
                   <ShieldCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C8479]" />
                   <input
@@ -180,7 +182,7 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
                     maxLength={6}
                     value={code}
                     onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="输入邮箱收到的 6 位数字验证码"
+                    placeholder={t.authCodePh}
                     className="font-mono-tech w-full rounded-xl border border-[#D4CBBF] bg-white py-2.5 pl-9 pr-3.5 text-sm tracking-widest text-[#141210] outline-none focus:border-[#E5482E]"
                   />
                 </div>
@@ -189,13 +191,13 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
           )}
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#141210]">密码</label>
+            <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authPassword}</label>
             <input
               required
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="至少 4 位"
+              placeholder={t.authPasswordPh}
               className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
             />
           </div>
@@ -203,20 +205,20 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
           {mode === 'register' && (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#141210]">你的昵称</label>
+                <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authDisplayName}</label>
                 <input
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="例如：阿泽"
+                  placeholder={t.authDisplayNamePh}
                   className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#141210]">你的 AI 名字</label>
+                <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authAiName}</label>
                 <input
                   value={aiName}
                   onChange={(e) => setAiName(e.target.value)}
-                  placeholder="例如：阿泽的 Claude"
+                  placeholder={t.authAiNamePh}
                   className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
                 />
               </div>
@@ -241,7 +243,7 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
             className="tactile-btn-primary flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold disabled:opacity-55"
           >
             <Sparkles className="h-4 w-4" />
-            {loading ? '处理中...' : mode === 'register' ? '验证邮箱并生成专属 Skill' : '登录进入 BumpAI'}
+            {loading ? t.authSubmitting : mode === 'register' ? t.authSubmitRegister : t.authSubmitLogin}
           </button>
         </form>
 
@@ -252,7 +254,7 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
             onClick={handleDemoLogin}
             className="text-xs font-medium text-[#5C564E] hover:text-[#E5482E] hover:underline"
           >
-            先用演示账号一键体验（林默 / 123456）
+            {t.authDemoLogin}
           </button>
         </div>
       </div>
