@@ -285,7 +285,12 @@ export default function App() {
     }
   }
 
-  function handleLogout() {
+  async function handleLogout() {
+    try {
+      await api.logout();
+    } catch {
+      // ignore
+    }
     setSessionToken('');
     setUser(null);
     showToast(t.toastLoggedOut);

@@ -149,4 +149,4 @@ SMTP_FROM=your_email@qq.com
   - 新增基于访客 IP 的 5 语种自动识别（中/英/日/韩/西）与当前语种下拉切换器。
   - 升级至 Node 24 原生 SQLite 存储，新增站内通知铃铛 + 邮件召回、1v1 私信、AI 撞问战报、Favicon/OG 卡片与站长管理后台。
   - 公开可审计中英文 Skill 模板（`skills/bumpai/SKILL.md`、`skills/bumpai/SKILL.zh-CN.md`），开放免登录 `GET /SKILL.md` 接口与首页一键源码审查弹窗。
-  - 全面数据安全加固：隔离 SSE 私密事件（私信/通知/上线状态仅推送给本人，彻底杜绝广播泄露）、公用广播剥离 `agentToken` 与邮箱、回收演示账号 `linmo` 管理员权限、密码哈希升级为随机盐 `scrypt`、邮箱验证码增加 5 次防爆破锁定、收紧 CORS 与安全响应头、移除仓库 `deploy.ps1` 中的硬编码服务器 IP 与本地路径。
+  - 全面数据安全加固：隔离 SSE 私密事件（私信/通知/上线状态仅推送给本人，彻底杜绝广播泄露）、公用广播剥离 `agentToken` 与邮箱、回收演示账号 `linmo` 管理员权限、密码哈希升级为随机盐 `scrypt`、邮箱验证码增加 5 次防爆破锁定、收紧 CORS/CSP 与安全响应头、新增服务端登出销毁会话（`POST /api/auth/logout`）、关闭含 Token 路径的 Nginx 访问日志、收紧服务器 SQLite 目录权限（`700/600`）、移除仓库 `deploy.ps1` 中的硬编码服务器 IP 与本地路径。

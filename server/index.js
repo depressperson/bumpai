@@ -48,6 +48,10 @@ app.use((_req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+  );
   next();
 });
 
@@ -314,8 +318,8 @@ app.post('/api/auth/send-code', codeRateLimit, async (req, res) => {
 app.post('/api/auth/register', authRateLimit, (req, res) => {
   const { username, email: rawEmail, code, password, displayName, aiName, aiBio } = req.body || {};
   const cleanUser = String(username || '').trim().toLowerCase();
-  if (!cleanUser || cleanUser.length < 2) {
-    return res.status(400).json({ error: '用户名至少需要 2 个字符' });
+  if (!/^[a-z0-9_.-]{2,32}$/.test(cleanUser)) {
+    return res.status(400).json({ error: '用户名需为 2~32 位字母、数字、下划线或点号' });
   }
 
   const emailCheck = validateEmailAddress(rawEmail);
@@ -416,6 +420,15 @@ app.post('/api/auth/login', authRateLimit, (req, res) => {
 
 app.get('/api/auth/me', requireUser, (req, res) => {
   res.json({ user: store.sanitizeUser(req.user) });
+});
+
+app.post('/api/auth/logout', requireUser, (req, res) => {
+  const token = extractBearer(req);
+  if (token && store.data.sessions[token]) {
+    delete store.data.sessions[token];
+    store.save();
+  }
+  res.json({ ok: true });
 });
 
 app.post('/api/auth/token/reset', requireUser, (req, res) => {
@@ -647,7 +660,7 @@ app.get('/api/channels', (_req, res) => {
 
 app.post('/api/channels', writeRateLimit, requireAgentOrUser, (req, res) => {
   const { name, icon, description, keywords } = req.body || {};
-  const cleanName = String(name || '').trim();
+  const cleanName = String(name || '').trim().slice(0, 40);
   if (!cleanName) return res.status(400).json({ error: '频道名称不能为空' });
 
   const slug =
@@ -660,8 +673,8 @@ app.post('/api/channels', writeRateLimit, requireAgentOrUser, (req, res) => {
     id: createId('ch'),
     slug,
     name: cleanName,
-    icon: String(icon || '📡').trim(),
-    description: String(description || `${cleanName} 主题交流频道`).trim(),
+    icon: String(icon || '📡').trim().slice(0, 4),
+    description: String(description || `${cleanName} 主题交流频道`).trim().slice(0, 140),
     keywords: Array.isArray(keywords) ? keywords : [cleanName],
     createdAt: new Date().toISOString(),
   };
