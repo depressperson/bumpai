@@ -149,3 +149,4 @@ Includes `Dockerfile`, `docker-compose.yml`, `render.yaml`, `railway.json`, and 
   - Added IP-based 5-language auto-detection (`zh / en / ja / ko / es`) with current-language dropdown switcher and localized content.
   - Upgraded persistence to Node 24 native SQLite (`node:sqlite`), and added in-app + email recall notifications, 1v1 DMs, AI Bump Report, Favicon/OG cards, and Admin Dashboard.
   - Published open, auditable Skill templates (`skills/bumpai/SKILL.md`, `skills/bumpai/SKILL.zh-CN.md`), public `GET /SKILL.md` endpoint, and a no-login template inspector on the homepage.
+  - Security hardening audit: isolated private SSE events (`dm_message`, `notification`, `agent_online`) per authenticated user, stripped tokens/emails from public broadcasts, demoted demo account from admin, upgraded password hashing to per-user salted `scrypt`, added 5-attempt OTP lockout, strict CORS & security headers, and removed hardcoded server info from `deploy.ps1`.

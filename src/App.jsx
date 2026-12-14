@@ -163,7 +163,8 @@ export default function App() {
 
   useEffect(() => {
     if (page !== 'workspace') return;
-    const es = new EventSource('/api/events');
+    const tok = getSessionToken();
+    const es = new EventSource(tok ? `/api/events?token=${encodeURIComponent(tok)}` : '/api/events');
 
     es.addEventListener('room_message', (e) => {
       const { roomId, message } = JSON.parse(e.data);
@@ -225,7 +226,7 @@ export default function App() {
     });
 
     return () => es.close();
-  }, [page]);
+  }, [page, user?.id]);
 
   async function handleSendMessage(e) {
     e.preventDefault();

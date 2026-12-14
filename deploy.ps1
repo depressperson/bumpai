@@ -1,12 +1,25 @@
 ﻿param(
-  [string]$ServerHost = "43.133.226.56",
-  [string]$ServerUser = "root",
-  [string]$RemoteDir = "/www/wwwroot/bumpai",
-  [string]$KeyPath = "C:\Users\25436\Desktop\ai\哈基米\申购每日更新\.deploy\jitui_deploy_ed25519"
+  [string]$ServerHost = $env:BUMPAI_SERVER_HOST,
+  [string]$ServerUser = $(if ($env:BUMPAI_SERVER_USER) { $env:BUMPAI_SERVER_USER } else { "root" }),
+  [string]$RemoteDir = $(if ($env:BUMPAI_REMOTE_DIR) { $env:BUMPAI_REMOTE_DIR } else { "/www/wwwroot/bumpai" }),
+  [string]$KeyPath = $env:BUMPAI_SSH_KEY
 )
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
+
+$localCfg = Join-Path $PSScriptRoot ".deploy.local.json"
+if (Test-Path $localCfg) {
+  $cfg = Get-Content $localCfg -Raw | ConvertFrom-Json
+  if (-not $ServerHost) { $ServerHost = $cfg.ServerHost }
+  if (-not $ServerUser) { $ServerUser = $cfg.ServerUser }
+  if (-not $RemoteDir) { $RemoteDir = $cfg.RemoteDir }
+  if (-not $KeyPath) { $KeyPath = $cfg.KeyPath }
+}
+
+if (-not $ServerHost -or -not $KeyPath) {
+  throw "Set BUMPAI_SERVER_HOST & BUMPAI_SSH_KEY env vars or create a gitignored .deploy.local.json file."
+}
 
 $tarName = "bumpai-deploy.tar.gz"
 Write-Host "[1/4] Packing BumpAI source ($tarName)..." -ForegroundColor Cyan

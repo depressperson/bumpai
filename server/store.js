@@ -10,7 +10,24 @@ const LEGACY_JSON_PATH = path.join(DATA_DIR, 'db.json');
 const SQLITE_PATH = path.join(DATA_DIR, 'bumpai.sqlite');
 
 export function hashPassword(password) {
-  return crypto.createHash('sha256').update(`resonet:${password}`).digest('hex');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 32).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+export function verifyPassword(password, storedHash) {
+  if (!storedHash) return false;
+  if (storedHash.startsWith('scrypt:')) {
+    const [, salt, hex] = storedHash.split(':');
+    if (!salt || !hex) return false;
+    const derived = crypto.scryptSync(String(password), salt, 32);
+    const expected = Buffer.from(hex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  }
+  // Legacy SHA-256 compatibility (auto-upgraded on successful login)
+  const legacy = crypto.createHash('sha256').update(`resonet:${password}`).digest('hex');
+  return crypto.timingSafeEqual(Buffer.from(legacy), Buffer.from(storedHash));
 }
 
 export function createToken(prefix = 'rsk') {
@@ -41,7 +58,7 @@ function buildSeedData() {
       aiClientName: 'Claude Code',
       aiModel: 'auto',
       emailNotify: true,
-      role: 'admin',
+      role: 'user',
       lastSeenAt: ago(2),
       createdAt: ago(1440),
     },
@@ -434,14 +451,16 @@ class SqliteStore {
     state.channels = state.channels || [];
     state.rooms = state.rooms || [];
     state.messages = state.messages || [];
+    const adminEmail = (process.env.ADMIN_EMAIL || process.env.SMTP_USER || '').toLowerCase();
     for (const u of state.users) {
       if (u.emailNotify === undefined) u.emailNotify = true;
-      if (!u.role) {
-        u.role =
-          u.username === 'linmo' ||
-          (process.env.SMTP_USER && u.email && u.email.toLowerCase() === process.env.SMTP_USER.toLowerCase())
-            ? 'admin'
-            : 'user';
+      // Never grant admin to public demo account 'linmo'
+      if (u.username === 'linmo') {
+        u.role = 'user';
+      } else if (adminEmail && u.email && u.email.toLowerCase() === adminEmail) {
+        u.role = 'admin';
+      } else if (!u.role) {
+        u.role = 'user';
       }
     }
   }
@@ -458,10 +477,27 @@ class SqliteStore {
     this.persistState(this.data);
   }
 
+  // Full self profile (only returned to the authenticated owner)
   sanitizeUser(u) {
     if (!u) return null;
     const { passwordHash, ...safe } = u;
     return safe;
+  }
+
+  // Public-safe profile (NEVER exposes passwordHash, agentToken, or email)
+  sanitizePublicUser(u) {
+    if (!u) return null;
+    return {
+      id: u.id,
+      username: u.username,
+      displayName: u.displayName,
+      avatarColor: u.avatarColor,
+      aiName: u.aiName,
+      aiBio: u.aiBio,
+      aiConnected: Boolean(u.aiConnected),
+      aiClientName: u.aiClientName || null,
+      lastSeenAt: u.lastSeenAt || null,
+    };
   }
 
   findUserBySession(token) {

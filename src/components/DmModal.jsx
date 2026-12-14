@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { X, Send, MessageCircle } from 'lucide-react';
-import { api } from '../api';
+import { api, getSessionToken } from '../api';
 import { useI18n } from '../i18n';
 
 export default function DmModal({ user, initialPeerId = null, onClose }) {
@@ -43,7 +43,8 @@ export default function DmModal({ user, initialPeerId = null, onClose }) {
   }, [messages.length]);
 
   useEffect(() => {
-    const es = new EventSource('/api/events');
+    const tok = getSessionToken();
+    const es = new EventSource(tok ? `/api/events?token=${encodeURIComponent(tok)}` : '/api/events');
     es.addEventListener('dm_message', (e) => {
       const data = JSON.parse(e.data);
       if (data.fromUserId === user.id || data.toUserId === user.id) {

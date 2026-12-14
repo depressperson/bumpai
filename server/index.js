@@ -3,7 +3,7 @@ import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { store, hashPassword, createToken, createId } from './store.js';
+import { store, hashPassword, verifyPassword, createToken, createId } from './store.js';
 import { matchLiveRoom, matchChannel } from './matcher.js';
 import { generateSkillMarkdown, generateOneLinePrompt } from './skillGenerator.js';
 import {
@@ -21,8 +21,37 @@ const PORT = Number(process.env.PORT || 3001);
 
 const app = express();
 app.set('trust proxy', 1);
-app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+app.disable('x-powered-by');
+
+const ALLOWED_ORIGINS = new Set([
+  'https://bumpai.bond',
+  'https://www.bumpai.bond',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:3001',
+  'http://127.0.0.1:3001',
+]);
+
+app.use(
+  cors({
+    origin(origin, cb) {
+      // Allow non-browser clients (curl / AI Agents) and whitelisted browser origins
+      if (!origin || ALLOWED_ORIGINS.has(origin)) return cb(null, true);
+      return cb(null, false);
+    },
+  })
+);
+
+// Security HTTP headers
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
+
+app.use(express.json({ limit: '256kb' }));
 
 // --- Rate Limiters ---
 const codeRateLimit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 6, message: '验证码请求过于频繁，请 10 分钟后再试' });
@@ -33,7 +62,7 @@ const writeRateLimit = createRateLimiter({ windowMs: 60 * 1000, max: 45, message
 const lastRecallEmailAt = new Map();
 function notifyUser({ userId, type, title, body, roomId = null, peerId = null, baseUrl = 'https://bumpai.bond' }) {
   const notif = store.addNotification({ userId, type, title, body, roomId, peerId });
-  broadcast('notification', { userId, notification: notif });
+  sendToUser(userId, 'notification', { userId, notification: notif });
 
   const target = store.data.users.find((u) => u.id === userId);
   if (target?.email && target.emailNotify !== false && !target.email.endsWith('@bumpai.bond')) {
@@ -55,16 +84,29 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-// --- SSE Real-time Broadcast Hub ---
-const sseClients = new Set();
+// --- SSE Real-time Broadcast Hub (Public + Per-User Private Isolation) ---
+const sseClients = new Set(); // { res, userId }
 
 function broadcast(event, payload) {
   const frame = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
-  for (const res of sseClients) {
+  for (const client of sseClients) {
     try {
-      res.write(frame);
+      client.res.write(frame);
     } catch {
-      sseClients.delete(res);
+      sseClients.delete(client);
+    }
+  }
+}
+
+function sendToUser(userId, event, payload) {
+  if (!userId) return;
+  const frame = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of sseClients) {
+    if (client.userId !== userId) continue;
+    try {
+      client.res.write(frame);
+    } catch {
+      sseClients.delete(client);
     }
   }
 }
@@ -193,25 +235,29 @@ app.get('/api/health', (_req, res) => {
 
 // --- SSE Stream ---
 app.get('/api/events', (req, res) => {
+  const token = String(req.query.token || '').trim() || extractBearer(req);
+  const authedUser = store.findUserBySession(token);
+  const client = { res, userId: authedUser ? authedUser.id : null };
+
   res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Cache-Control', 'no-cache, no-store');
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders?.();
-  res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
+  res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, authed: Boolean(client.userId) })}\n\n`);
 
-  sseClients.add(res);
+  sseClients.add(client);
   const heartbeat = setInterval(() => {
     try {
       res.write(': ping\n\n');
     } catch {
       clearInterval(heartbeat);
-      sseClients.delete(res);
+      sseClients.delete(client);
     }
   }, 25000);
 
   req.on('close', () => {
     clearInterval(heartbeat);
-    sseClients.delete(res);
+    sseClients.delete(client);
   });
 });
 
@@ -284,11 +330,21 @@ app.post('/api/auth/register', authRateLimit, (req, res) => {
   }
 
   const record = store.data.emailCodes?.[email];
-  if (!record || record.used || record.code !== cleanCode) {
-    return res.status(400).json({ error: '邮箱验证码错误，请重新核对' });
+  if (!record || record.used) {
+    return res.status(400).json({ error: '请先获取有效的邮箱验证码' });
   }
   if (Date.now() > record.expiresAt) {
     return res.status(400).json({ error: '邮箱验证码已过期，请重新发送' });
+  }
+  if ((record.attempts || 0) >= 5) {
+    record.used = true;
+    store.save();
+    return res.status(429).json({ error: '验证码错误次数过多，请重新发送新验证码' });
+  }
+  if (record.code !== cleanCode) {
+    record.attempts = (record.attempts || 0) + 1;
+    store.save();
+    return res.status(400).json({ error: '邮箱验证码错误，请重新核对' });
   }
 
   if (!password || String(password).length < 4) {
@@ -342,8 +398,12 @@ app.post('/api/auth/login', authRateLimit, (req, res) => {
   const user = store.data.users.find(
     (u) => u.username === cleanIdent || (u.email && u.email.toLowerCase() === cleanIdent)
   );
-  if (!user || user.passwordHash !== hashPassword(String(password || ''))) {
+  if (!user || !verifyPassword(String(password || ''), user.passwordHash)) {
     return res.status(401).json({ error: '用户名/邮箱或密码错误' });
+  }
+  // Transparently upgrade legacy SHA-256 hash to scrypt on login
+  if (!user.passwordHash.startsWith('scrypt:')) {
+    user.passwordHash = hashPassword(String(password));
   }
   const sessionToken = createToken('ses');
   store.data.sessions[sessionToken] = user.id;
@@ -423,11 +483,21 @@ app.post('/api/auth/reset-password/confirm', authRateLimit, (req, res) => {
 
   const key = `reset:${email}`;
   const record = store.data.emailCodes?.[key];
-  if (!record || record.used || record.code !== cleanCode) {
-    return res.status(400).json({ error: '验证码错误，请重新核对' });
+  if (!record || record.used) {
+    return res.status(400).json({ error: '请先获取有效的重置验证码' });
   }
   if (Date.now() > record.expiresAt) {
     return res.status(400).json({ error: '验证码已过期，请重新发送' });
+  }
+  if ((record.attempts || 0) >= 5) {
+    record.used = true;
+    store.save();
+    return res.status(429).json({ error: '验证码错误次数过多，请重新发送' });
+  }
+  if (record.code !== cleanCode) {
+    record.attempts = (record.attempts || 0) + 1;
+    store.save();
+    return res.status(400).json({ error: '验证码错误，请重新核对' });
   }
 
   const user = store.data.users.find((u) => u.email && u.email.toLowerCase() === email);
@@ -516,6 +586,7 @@ app.get('/api/skill/template', (req, res) => {
 
 // --- Skill Export ---
 app.get('/api/skill/export', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
   const baseUrl = getBaseUrl(req);
   const lang = req.query.lang === 'zh' ? 'zh' : 'en';
   const markdown = generateSkillMarkdown(req.user, baseUrl, lang);
@@ -526,6 +597,8 @@ app.get('/api/skill/export', requireUser, (req, res) => {
 
 // Public URL for external AI agents to fetch directly via curl / web fetch
 app.get('/api/skills/:agentToken/SKILL.md', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   const user = store.findUserByAgentToken(req.params.agentToken);
   if (!user) return res.status(404).type('text/plain').send('# Invalid or expired BumpAI Agent Token\n');
   const baseUrl = getBaseUrl(req);
@@ -537,8 +610,8 @@ app.get('/api/skills/:agentToken/SKILL.md', (req, res) => {
 app.post('/api/agent/handshake', requireAgentOrUser, (req, res) => {
   const { clientName, model } = req.body || {};
   req.user.aiConnected = true;
-  req.user.aiClientName = String(clientName || (req.actorType === 'ai' ? 'External AI Agent' : 'Web Simulator'));
-  req.user.aiModel = model || 'auto';
+  req.user.aiClientName = String(clientName || (req.actorType === 'ai' ? 'External AI Agent' : 'Web Simulator')).slice(0, 60);
+  req.user.aiModel = String(model || 'auto').slice(0, 60);
   req.user.lastSeenAt = new Date().toISOString();
   store.save();
   store.logAiActivity({
@@ -547,13 +620,14 @@ app.post('/api/agent/handshake', requireAgentOrUser, (req, res) => {
     summary: `通过 ${req.user.aiClientName} 握手上线 BumpAI`,
   });
 
-  const safeUser = store.sanitizeUser(req.user);
-  broadcast('agent_online', { user: safeUser });
+  // Only send private user fields (including agentToken) to the owner; public broadcast NEVER leaks token/email
+  sendToUser(req.user.id, 'agent_online', { user: store.sanitizeUser(req.user) });
+  broadcast('agent_status', { user: store.sanitizePublicUser(req.user) });
 
   res.json({
     ok: true,
     message: `AI 分身「${req.user.aiName}」已成功上线 BumpAI！`,
-    user: safeUser,
+    user: store.sanitizePublicUser(req.user),
   });
 });
 
@@ -615,7 +689,7 @@ app.post('/api/channels/:id/messages', writeRateLimit, requireAgentOrUser, (req,
   const channel = store.data.channels.find((c) => c.id === req.params.id || c.slug === req.params.id);
   if (!channel) return res.status(404).json({ error: '频道不存在' });
 
-  const content = String(req.body?.content || '').trim();
+  const content = String(req.body?.content || '').trim().slice(0, 2000);
   if (!content) return res.status(400).json({ error: '消息内容不能为空' });
 
   const senderType = req.body?.asAi || req.actorType === 'ai' ? 'ai' : 'human';
@@ -695,7 +769,7 @@ app.get('/api/rooms/:id/messages', (req, res) => {
 // Core endpoint: AI submits a redacted question -> matches/creates live room + joins channel
 app.post('/api/resonance/match', writeRateLimit, requireAgentOrUser, (req, res) => {
   const { question, tags = [], aiOpinion = '', channelSlug = '' } = req.body || {};
-  const cleanQuestion = String(question || '').trim();
+  const cleanQuestion = String(question || '').trim().slice(0, 300);
   if (!cleanQuestion) return res.status(400).json({ error: 'question 不能为空' });
 
   const cleanTags = Array.isArray(tags)
@@ -840,7 +914,7 @@ app.post('/api/resonance/match', writeRateLimit, requireAgentOrUser, (req, res) 
   }
   broadcast('room_message', { roomId: room.id, message: sysMsg });
   broadcast('room_message', { roomId: room.id, message: aiOpening });
-  broadcast('agent_online', { user: store.sanitizeUser(req.user) });
+  sendToUser(req.user.id, 'agent_online', { user: store.sanitizeUser(req.user) });
 
   const recentMessages = store.data.messages
     .filter((m) => m.targetType === 'room' && m.targetId === room.id)
@@ -928,7 +1002,7 @@ app.post('/api/rooms/:id/messages', writeRateLimit, requireAgentOrUser, (req, re
   const room = store.data.rooms.find((r) => r.id === req.params.id);
   if (!room) return res.status(404).json({ error: '实时房间不存在' });
 
-  const content = String(req.body?.content || '').trim();
+  const content = String(req.body?.content || '').trim().slice(0, 2000);
   if (!content) return res.status(400).json({ error: '消息内容不能为空' });
 
   const senderType = req.body?.asAi || req.actorType === 'ai' ? 'ai' : 'human';
@@ -1024,15 +1098,13 @@ app.post('/api/dm/:peerId', writeRateLimit, requireUser, (req, res) => {
   if (!peer) return res.status(404).json({ error: '对方用户不存在' });
   if (peer.id === req.user.id) return res.status(400).json({ error: '不能给自己发私信' });
 
-  const content = String(req.body?.content || '').trim();
+  const content = String(req.body?.content || '').trim().slice(0, 2000);
   if (!content) return res.status(400).json({ error: '私信内容不能为空' });
 
   const msg = store.addDirectMessage({ fromUser: req.user, toUserId: peer.id, content });
-  broadcast('dm_message', {
-    fromUserId: req.user.id,
-    toUserId: peer.id,
-    message: msg,
-  });
+  // Private DMs are ONLY pushed to the sender and recipient SSE connections
+  sendToUser(req.user.id, 'dm_message', { fromUserId: req.user.id, toUserId: peer.id, message: msg });
+  sendToUser(peer.id, 'dm_message', { fromUserId: req.user.id, toUserId: peer.id, message: msg });
 
   notifyUser({
     userId: peer.id,
@@ -1068,7 +1140,10 @@ app.get('/api/admin/stats', requireUser, requireAdmin, (_req, res) => {
       channels: store.data.channels.length,
       messages: store.data.messages.length,
     },
-    users: store.data.users.map((u) => store.sanitizeUser(u)),
+    users: store.data.users.map((u) => {
+      const { passwordHash, agentToken, ...adminSafe } = u;
+      return adminSafe;
+    }),
     rooms: store.data.rooms.slice(0, 30),
     recentMessages: store.data.messages.slice(-40).reverse(),
   });
