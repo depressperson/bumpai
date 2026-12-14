@@ -10,7 +10,7 @@ import {
   Hash,
 } from 'lucide-react';
 import BumpLogo from './BumpLogo';
-import { useI18n, LanguageSwitcher } from '../i18n';
+import { useI18n, LanguageSwitcher, localizeChannel, localizeRoom } from '../i18n';
 
 export default function LandingPage({
   user,
@@ -22,8 +22,9 @@ export default function LandingPage({
   onOpenAuth,
   onOpenSkill,
 }) {
-  const { t } = useI18n();
-  const featuredRooms = (rooms || []).slice(0, 3);
+  const { lang, t } = useI18n();
+  const featuredRooms = (rooms || []).slice(0, 3).map((r) => localizeRoom(r, lang));
+  const localizedChannels = (channels || []).map((c) => localizeChannel(c, lang));
   const totalParticipants = (rooms || []).reduce((sum, r) => sum + (r.participants?.length || 0), 0);
 
   return (
@@ -295,7 +296,7 @@ export default function LandingPage({
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {(channels || []).map((ch) => (
+          {localizedChannels.map((ch) => (
             <button
               key={ch.id}
               onClick={() => onOpenChannel(ch.id)}

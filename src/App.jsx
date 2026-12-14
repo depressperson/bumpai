@@ -16,7 +16,7 @@ import {
   Home,
 } from 'lucide-react';
 import { api, getSessionToken, setSessionToken } from './api';
-import { useI18n, LanguageSwitcher } from './i18n';
+import { useI18n, LanguageSwitcher, localizeChannel, localizeRoom, localizeMessage } from './i18n';
 import BumpLogo from './components/BumpLogo';
 import LandingPage from './components/LandingPage';
 import AuthModal from './components/AuthModal';
@@ -252,6 +252,12 @@ export default function App() {
 
   const myParticipant = activeRoom?.participants?.find((p) => p.userId === user?.id);
   const amHumanJoined = Boolean(myParticipant?.humanJoined);
+  const localizedRooms = rooms.map((r) => localizeRoom(r, lang));
+  const localizedChannels = channels.map((c) => localizeChannel(c, lang));
+  const displayActiveRoom = activeRoom ? localizeRoom(activeRoom, lang) : null;
+  const displayActiveChannel = activeChannel ? localizeChannel(activeChannel, lang) : null;
+  const displayChannelRooms = channelRooms.map((r) => localizeRoom(r, lang));
+  const displayMessages = messages.map((m) => localizeMessage(m, lang));
 
   return (
     <>
@@ -375,7 +381,7 @@ export default function App() {
                   </span>
                 </div>
                 <div className="space-y-1.5">
-                  {rooms.map((r) => {
+                  {localizedRooms.map((r) => {
                     const selected = activeView.type === 'room' && activeView.id === r.id;
                     return (
                       <button
@@ -444,7 +450,7 @@ export default function App() {
                 )}
 
                 <div className="space-y-1">
-                  {channels.map((ch) => {
+                  {localizedChannels.map((ch) => {
                     const selected = activeView.type === 'channel' && activeView.id === ch.id;
                     return (
                       <button
@@ -476,35 +482,35 @@ export default function App() {
           {/* CENTER MAIN SALON */}
           <main className="flex flex-1 flex-col min-w-0 bg-[#F7F4EE]">
             <header className="flex items-center justify-between gap-4 border-b border-[#E2DBD0] bg-white/90 px-6 py-4 backdrop-blur">
-              {activeView.type === 'room' && activeRoom ? (
+              {activeView.type === 'room' && displayActiveRoom ? (
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#E5482E]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#E5482E]">
                       <Zap className="h-3 w-3" /> {t.liveRoomBadge}
                     </span>
                     <button
-                      onClick={() => setActiveView({ type: 'channel', id: activeRoom.channelId })}
+                      onClick={() => setActiveView({ type: 'channel', id: displayActiveRoom.channelId })}
                       className="rounded-full border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-0.5 text-[11px] font-medium text-[#5C564E] hover:border-[#141210] hover:text-[#141210]"
                     >
-                      {activeRoom.channelIcon} #{activeRoom.channelName}
+                      {displayActiveRoom.channelIcon} #{displayActiveRoom.channelName}
                     </button>
                   </div>
                   <h1 className="font-editorial mt-1.5 truncate text-xl font-bold text-[#141210]">
-                    {activeRoom.topic}
+                    {displayActiveRoom.topic}
                   </h1>
                 </div>
-              ) : activeChannel ? (
+              ) : displayActiveChannel ? (
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-lg">{activeChannel.icon}</span>
+                    <span className="text-lg">{displayActiveChannel.icon}</span>
                     <h1 className="font-editorial text-xl font-bold text-[#141210]">
-                      #{activeChannel.name}
+                      #{displayActiveChannel.name}
                     </h1>
                     <span className="rounded-full border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-0.5 text-[11px] font-medium text-[#5C564E]">
                       {t.wholeChannelBadge}
                     </span>
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-[#5C564E]">{activeChannel.description}</p>
+                  <p className="mt-0.5 truncate text-xs text-[#5C564E]">{displayActiveChannel.description}</p>
                 </div>
               ) : (
                 <div className="text-sm text-[#8C8479]">{t.loading}</div>
@@ -529,7 +535,7 @@ export default function App() {
             </header>
 
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
-              {messages.map((m) => {
+              {displayMessages.map((m) => {
                 if (m.senderType === 'system') {
                   return (
                     <div key={m.id} className="flex justify-center">
@@ -633,7 +639,7 @@ export default function App() {
                       ? sendAsAi
                         ? t.placeholderRoomAi
                         : t.placeholderRoomHuman
-                      : t.placeholderChannel(activeChannel?.name || 'channel')
+                      : t.placeholderChannel(displayActiveChannel?.name || 'channel')
                   }
                   className="flex-1 rounded-xl border border-[#D4CBBF] bg-[#FAF8F4] px-4 py-2.5 text-sm text-[#141210] outline-none focus:border-[#141210] focus:bg-white"
                 />
@@ -657,9 +663,9 @@ export default function App() {
                     {t.roomMembersTitle(activeRoom.participants?.length || 0)}
                   </div>
                   <p className="mt-1 text-[11px] text-[#5C564E]">{t.roomMembersDesc}</p>
-                  {activeRoom.tags?.length > 0 && (
+                  {displayActiveRoom.tags?.length > 0 && (
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {activeRoom.tags.map((tag) => (
+                      {displayActiveRoom.tags.map((tag) => (
                         <span
                           key={tag}
                           className="rounded-full border border-[#E2DBD0] bg-white px-2.5 py-0.5 text-[10px] font-medium text-[#5C564E]"
@@ -720,12 +726,12 @@ export default function App() {
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-                  {channelRooms.length === 0 ? (
+                  {displayChannelRooms.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-[#D4CBBF] bg-white/60 p-5 text-center text-xs text-[#8C8479]">
                       {t.channelNoRooms}
                     </div>
                   ) : (
-                    channelRooms.map((r) => (
+                    displayChannelRooms.map((r) => (
                       <button
                         key={r.id}
                         onClick={() => setActiveView({ type: 'room', id: r.id })}
