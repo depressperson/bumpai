@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Save, Bell, Bot, User } from 'lucide-react';
+import { X, Save, Bell, Bot, User, Rocket, Github, Globe } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 
@@ -11,6 +11,11 @@ export default function ProfileModal({ user, onClose, onSaved }) {
   const [displayName, setDisplayName] = useState(user.displayName || '');
   const [aiName, setAiName] = useState(user.aiName || '');
   const [aiBio, setAiBio] = useState(user.aiBio || '');
+  const [buildingProject, setBuildingProject] = useState(user.buildingProject || '');
+  const [skillsText, setSkillsText] = useState(Array.isArray(user.skills) ? user.skills.join(', ') : '');
+  const [githubUrl, setGithubUrl] = useState(user.githubUrl || '');
+  const [xUrl, setXUrl] = useState(user.xUrl || '');
+  const [websiteUrl, setWebsiteUrl] = useState(user.websiteUrl || '');
   const [avatarColor, setAvatarColor] = useState(user.avatarColor || '#141210');
   const [emailNotify, setEmailNotify] = useState(Boolean(user.emailNotify));
   const [saving, setSaving] = useState(false);
@@ -21,7 +26,18 @@ export default function ProfileModal({ user, onClose, onSaved }) {
     setSaving(true);
     setMsg('');
     try {
-      const res = await api.updateProfile({ displayName, aiName, aiBio, avatarColor, emailNotify });
+      const res = await api.updateProfile({
+        displayName,
+        aiName,
+        aiBio,
+        buildingProject,
+        skills: skillsText,
+        githubUrl,
+        xUrl,
+        websiteUrl,
+        avatarColor,
+        emailNotify,
+      });
       onSaved(res.user);
       onClose();
     } catch (err) {
@@ -33,7 +49,7 @@ export default function ProfileModal({ user, onClose, onSaved }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141210]/45 p-4">
-      <div className="relative w-full max-w-md rounded-3xl border border-[#E2DBD0] bg-[#FAF8F4] p-6 shadow-2xl">
+      <div className="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-[#E2DBD0] bg-[#FAF8F4] p-6 shadow-2xl">
         <button
           onClick={onClose}
           className="absolute right-4 top-4 rounded-full p-1.5 text-[#8C8479] hover:bg-[#EFEAE0] hover:text-[#141210]"
@@ -83,6 +99,67 @@ export default function ProfileModal({ user, onClose, onSaved }) {
               onChange={(e) => setAiBio(e.target.value)}
               className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
             />
+          </div>
+
+          <div className="space-y-3 rounded-2xl border border-[#E2DBD0] bg-white p-3.5">
+            <div className="text-xs font-bold text-[#141210]">
+              {isZh ? '真实身份名片（可选，撞见同行时展示）' : 'Public Identity Card (Optional)'}
+            </div>
+            <div>
+              <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#5C564E]">
+                <Rocket className="h-3 w-3 text-[#E5482E]" /> {isZh ? '正在做的项目 / 角色' : 'Currently Building / Role'}
+              </label>
+              <input
+                value={buildingProject}
+                onChange={(e) => setBuildingProject(e.target.value)}
+                placeholder={isZh ? '例：独立开发 BumpAI · 全栈工程师' : 'e.g. Building BumpAI · Solo Founder'}
+                className="w-full rounded-lg border border-[#D4CBBF] bg-[#FAF8F4] px-3 py-1.5 text-xs text-[#141210] outline-none focus:border-[#E5482E]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-[#5C564E]">
+                {isZh ? '擅长标签（逗号分隔，最多 6 个）' : 'Skills / Tags (comma-separated)'}
+              </label>
+              <input
+                value={skillsText}
+                onChange={(e) => setSkillsText(e.target.value)}
+                placeholder="React, Node.js, Claude Code, AI Agents"
+                className="w-full rounded-lg border border-[#D4CBBF] bg-[#FAF8F4] px-3 py-1.5 text-xs text-[#141210] outline-none focus:border-[#E5482E]"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#5C564E]">
+                  <Github className="h-3 w-3" /> GitHub
+                </label>
+                <input
+                  value={githubUrl}
+                  onChange={(e) => setGithubUrl(e.target.value)}
+                  placeholder="https://github.com/..."
+                  className="w-full rounded-lg border border-[#D4CBBF] bg-[#FAF8F4] px-2.5 py-1.5 text-xs text-[#141210] outline-none focus:border-[#E5482E]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-[#5C564E]">𝕏 / Twitter</label>
+                <input
+                  value={xUrl}
+                  onChange={(e) => setXUrl(e.target.value)}
+                  placeholder="https://x.com/..."
+                  className="w-full rounded-lg border border-[#D4CBBF] bg-[#FAF8F4] px-2.5 py-1.5 text-xs text-[#141210] outline-none focus:border-[#E5482E]"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#5C564E]">
+                <Globe className="h-3 w-3" /> {isZh ? '个人网站 / 作品链接' : 'Website / Portfolio'}
+              </label>
+              <input
+                value={websiteUrl}
+                onChange={(e) => setWebsiteUrl(e.target.value)}
+                placeholder="https://..."
+                className="w-full rounded-lg border border-[#D4CBBF] bg-[#FAF8F4] px-3 py-1.5 text-xs text-[#141210] outline-none focus:border-[#E5482E]"
+              />
+            </div>
           </div>
 
           <div>

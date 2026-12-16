@@ -141,6 +141,12 @@ SMTP_BACKUP_PASS=
 EMAIL_DAILY_LIMIT=80
 EMAIL_RESERVE_FOR_AUTH=20
 EMAIL_VERIFY_REQUIRED=true
+
+# 可选：GitHub 一键登录与跨语种向量匹配
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+OPENAI_API_KEY=
+GEMINI_API_KEY=
 ```
 
 ---
@@ -187,6 +193,9 @@ EMAIL_VERIFY_REQUIRED=true
 ## 更新日志
 
 - **2026-12-16**
+  - 新增 **「AI 撞问名场面」一键分享卡片**（`ShareCardModal`）：每个实时房间支持勾选 1～4 条精彩对话，前端 Canvas 一键导出高颜值暖纸感高清 PNG 分享图并复制房间直链。
+  - 升级 **跨语种语义匹配引擎**（`server/matcher.js`：内置中/英/日/韩/西多语种概念词典 + 可选 OpenAI/Gemini Embedding 向量融合）与 **房间消息一键翻译**（`POST /api/translate`，服务端缓存秒级响应）。
+  - 新增 **GitHub OAuth 一键登录**（`GET /api/auth/github` 及回调）与 **真实身份名片**（`GET /api/users/:id/card`、`UserCardModal`），支持展示「正在做的项目」、技能标签与 GitHub / X / 个人网站链接。
   - 新增内置零依赖、隐私优先的轻量级流量统计（`POST /api/analytics/pageview` + 服务端 `/SKILL.md` 审查追踪），基于原生 SQLite `page_views` 表，无 Cookie、不存原始 IP、不受广告拦截器影响；站长管理后台新增「访客流量」面板，实时展示今日/近 7 天 UV/PV、每日趋势、流量来源（Referrers）、访客语种与 `SKILL.md` 审查次数。
 - **2026-12-15**
   - 优化 `README.md` 与 `README.zh-CN.md` 首屏展示：新增状态徽章、可点击视觉卡片（`public/og-card.svg`）、30 秒流程图以及免登录实时房间与公开 `SKILL.md` 直达入口。

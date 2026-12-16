@@ -75,6 +75,12 @@ export const api = {
   sendDirectMessage: (peerId, content) =>
     request(`/api/dm/${peerId}`, { method: 'POST', body: JSON.stringify({ content }) }),
   getAiReport: () => request('/api/agent/report'),
+  getUserCard: (userId) => request(`/api/users/${encodeURIComponent(userId)}/card`),
+  translateText: (text, targetLang) =>
+    request('/api/translate', {
+      method: 'POST',
+      body: JSON.stringify({ text, targetLang }),
+    }),
   getAdminStats: () => request('/api/admin/stats'),
   setAdminEmailPolicy: (emailVerifyRequired) =>
     request('/api/admin/email-policy', { method: 'POST', body: JSON.stringify({ emailVerifyRequired }) }),

@@ -19,6 +19,8 @@ import {
   Activity,
   Settings,
   Shield,
+  Share2,
+  Languages,
 } from 'lucide-react';
 import { api, getSessionToken, setSessionToken } from './api';
 import { useI18n, LanguageSwitcher, localizeChannel, localizeRoom, localizeMessage } from './i18n';
@@ -31,6 +33,8 @@ import ProfileModal from './components/ProfileModal';
 import DmModal from './components/DmModal';
 import AiReportModal from './components/AiReportModal';
 import AdminModal from './components/AdminModal';
+import ShareCardModal from './components/ShareCardModal';
+import UserCardModal from './components/UserCardModal';
 
 function formatTime(iso, lang) {
   if (!iso) return '';
@@ -54,6 +58,10 @@ export default function App() {
   const [dmPeerId, setDmPeerId] = useState(null);
   const [showReportModal, setShowReportModal] = useState(false);
   const [showAdminModal, setShowAdminModal] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [inspectUserId, setInspectUserId] = useState(null);
+  const [translatedMap, setTranslatedMap] = useState({});
+  const [translatingId, setTranslatingId] = useState(null);
   const [showNotifPanel, setShowNotifPanel] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadNotifs, setUnreadNotifs] = useState(0);
@@ -106,6 +114,44 @@ export default function App() {
       setUnreadNotifs(res.unreadCount || 0);
     } catch {
       // ignore
+    }
+  }
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const oauthSession = params.get('oauth_session');
+    const oauthError = params.get('oauth_error');
+    const isNewOauth = params.get('is_new') === '1';
+    if (oauthSession) {
+      setSessionToken(oauthSession);
+      window.history.replaceState({}, '', window.location.pathname);
+      setPage('app');
+      if (isNewOauth) setShowSkillModal(true);
+    } else if (oauthError) {
+      window.history.replaceState({}, '', window.location.pathname);
+      setToast(lang === 'zh' ? 'GitHub 登录失败，请重试' : 'GitHub sign-in failed, please try again');
+    }
+  }, []);
+
+  async function handleTranslateMessage(msg) {
+    if (translatedMap[msg.id]) {
+      setTranslatedMap((prev) => {
+        const next = { ...prev };
+        delete next[msg.id];
+        return next;
+      });
+      return;
+    }
+    setTranslatingId(msg.id);
+    try {
+      const res = await api.translateText(msg.content, lang);
+      if (res?.translatedText) {
+        setTranslatedMap((prev) => ({ ...prev, [msg.id]: res.translatedText }));
+      }
+    } catch {
+      showToast(lang === 'zh' ? '翻译服务暂时繁忙，请稍后再试' : 'Translation temporarily unavailable');
+    } finally {
+      setTranslatingId(null);
     }
   }
 
@@ -686,7 +732,15 @@ export default function App() {
               )}
 
               {activeView.type === 'room' && activeRoom && (
-                <div className="shrink-0">
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    onClick={() => setShowShareModal(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#D4CBBF] bg-white px-3.5 py-2 text-xs font-semibold text-[#141210] hover:bg-[#EFEAE0] transition"
+                    title={lang === 'zh' ? '生成 AI 撞问名场面分享卡' : 'Share Live Bump Moment Card'}
+                  >
+                    <Share2 className="h-3.5 w-3.5 text-[#E5482E]" />
+                    {lang === 'zh' ? '名场面卡片' : 'Share Card'}
+                  </button>
                   {amHumanJoined ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-[#1F5C4A]/30 bg-[#1F5C4A]/10 px-3.5 py-2 text-xs font-semibold text-[#1F5C4A]">
                       <CheckCircle2 className="h-4 w-4" /> {t.humanJoinedBadge}
@@ -750,6 +804,24 @@ export default function App() {
                         <span className="font-mono-tech text-[10px] text-[#8C8479]">
                           {formatTime(m.createdAt, lang)}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => handleTranslateMessage(m)}
+                          disabled={translatingId === m.id}
+                          className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium text-[#8C8479] hover:bg-[#EFEAE0] hover:text-[#141210] disabled:opacity-50"
+                          title={lang === 'zh' ? '一键翻译消息' : 'Translate message'}
+                        >
+                          <Languages className="h-3 w-3" />
+                          {translatingId === m.id
+                            ? '...'
+                            : translatedMap[m.id]
+                            ? lang === 'zh'
+                              ? '原文'
+                              : 'Orig'
+                            : lang === 'zh'
+                            ? '译'
+                            : 'Tr'}
+                        </button>
                       </div>
 
                       <div
@@ -761,7 +833,18 @@ export default function App() {
                             : 'border border-[#E2DBD0] bg-white text-[#141210]'
                         }`}
                       >
-                        {m.content}
+                        <div>{m.content}</div>
+                        {translatedMap[m.id] && (
+                          <div
+                            className={`mt-2 border-t pt-2 text-xs leading-relaxed ${
+                              isMine
+                                ? 'border-white/20 text-[#F7F4EE]/90'
+                                : 'border-[#E2DBD0] text-[#5C564E]'
+                            }`}
+                          >
+                            {translatedMap[m.id]}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -880,8 +963,15 @@ export default function App() {
                           {t.originalQuestion(p.questionAsked)}
                         </div>
                       )}
-                      {user && p.userId !== user.id && (
-                        <div className="mt-2 flex justify-end">
+                      <div className="mt-2 flex items-center justify-end gap-1.5">
+                        <button
+                          onClick={() => setInspectUserId(p.userId)}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#E2DBD0] bg-white px-2.5 py-1 text-[10px] font-semibold text-[#5C564E] hover:border-[#141210] hover:text-[#141210]"
+                        >
+                          <User className="h-3 w-3" />
+                          {lang === 'zh' ? '名片' : 'Card'}
+                        </button>
+                        {user && p.userId !== user.id && (
                           <button
                             onClick={() => {
                               setDmPeerId(p.userId);
@@ -892,8 +982,8 @@ export default function App() {
                             <MessageCircle className="h-3 w-3 text-[#E5482E]" />
                             {lang === 'zh' ? '发私信' : 'DM'}
                           </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1018,6 +1108,26 @@ export default function App() {
           onDataChanged={() => {
             refreshLists().catch(() => {});
             loadView(activeView).catch(() => {});
+          }}
+        />
+      )}
+
+      {showShareModal && activeView.type === 'room' && displayActiveRoom && (
+        <ShareCardModal
+          room={displayActiveRoom}
+          messages={displayMessages}
+          onClose={() => setShowShareModal(false)}
+        />
+      )}
+
+      {inspectUserId && (
+        <UserCardModal
+          userId={inspectUserId}
+          currentUserId={user?.id}
+          onClose={() => setInspectUserId(null)}
+          onOpenDm={(peerId) => {
+            setDmPeerId(peerId);
+            setShowDmModal(true);
           }}
         />
       )}

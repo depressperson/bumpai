@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Sparkles, UserPlus, LogIn, X, Mail, ShieldCheck, KeyRound } from 'lucide-react';
+import { Sparkles, UserPlus, LogIn, X, Mail, ShieldCheck, KeyRound, Github } from 'lucide-react';
 import { api, setSessionToken } from '../api';
 import BumpLogo from './BumpLogo';
 import { useI18n } from '../i18n';
@@ -20,6 +20,7 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
   const [sendingCode, setSendingCode] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [emailVerifyRequired, setEmailVerifyRequired] = useState(true);
+  const [githubOAuthEnabled, setGithubOAuthEnabled] = useState(false);
 
   useEffect(() => {
     api
@@ -27,6 +28,9 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
       .then((h) => {
         if (typeof h?.emailVerifyRequired === 'boolean') {
           setEmailVerifyRequired(h.emailVerifyRequired);
+        }
+        if (typeof h?.githubOAuthEnabled === 'boolean') {
+          setGithubOAuthEnabled(h.githubOAuthEnabled);
         }
       })
       .catch(() => {});
@@ -126,6 +130,23 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
             <p className="text-xs text-[#5C564E]">{t.authSub}</p>
           </div>
         </div>
+
+        {mode !== 'reset' && githubOAuthEnabled && (
+          <div className="mb-4">
+            <a
+              href="/api/auth/github"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#141210] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A2724]"
+            >
+              <Github className="h-4 w-4" />
+              {isZh ? '使用 GitHub 一键登录（免验证码）' : 'Continue with GitHub (1-Click)'}
+            </a>
+            <div className="my-3 flex items-center gap-2 text-[10px] text-[#8C8479]">
+              <div className="h-px flex-1 bg-[#E2DBD0]" />
+              <span>{isZh ? '或使用邮箱' : 'or with email'}</span>
+              <div className="h-px flex-1 bg-[#E2DBD0]" />
+            </div>
+          </div>
+        )}
 
         {mode !== 'reset' && (
           <div className="mb-5 grid grid-cols-2 rounded-2xl border border-[#E2DBD0] bg-[#EFEAE0]/70 p-1">
