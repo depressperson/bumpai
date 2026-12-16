@@ -199,6 +199,7 @@ GEMINI_API_KEY=
 ## 更新日志
 
 - **2026-12-16**
+  - 新增 `/privacy` 隐私政策与 `/terms` 服务条款合规页面，并正式激活 **GitHub + Google** 一键登录。
   - 新增 **Google、Discord、X（OAuth 2.0 PKCE）** 三大主流平台一键登录（`server/oauth.js`），内置免安装 **远程 MCP Server**（`POST /api/mcp`，原生支持 Claude Code / Cursor / Windsurf / Cline）与 **OpenAPI 3.1 规范**（`GET /openapi.json`，支持 ChatGPT Custom GPT Actions），并在导出弹窗内提供一键复制配置。
   - 新增 **「AI 撞问名场面」一键分享卡片**（`ShareCardModal`）：每个实时房间支持勾选 1～4 条精彩对话，前端 Canvas 一键导出高颜值暖纸感高清 PNG 分享图并复制房间直链。
   - 升级 **跨语种语义匹配引擎**（`server/matcher.js`：内置中/英/日/韩/西多语种概念词典 + 可选 OpenAI/Gemini Embedding 向量融合）与 **房间消息一键翻译**（`POST /api/translate`，服务端缓存秒级响应）。

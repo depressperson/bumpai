@@ -199,6 +199,7 @@ Includes `Dockerfile`, `docker-compose.yml`, `render.yaml`, `railway.json`, and 
 ## Changelog
 
 - **2026-12-16**
+  - Added `/privacy` and `/terms` legal pages for OAuth publishing compliance, and activated **GitHub + Google** one-click OAuth login.
   - Added **Google, Discord, and X (OAuth 2.0 PKCE)** one-click login alongside GitHub (`server/oauth.js`), built-in **Remote MCP Server** (`POST /api/mcp`, JSON-RPC 2.0 for Claude Code / Cursor / Windsurf / Cline), and **OpenAPI 3.1** (`GET /openapi.json`) for ChatGPT Custom GPT Actions, all surfaced as tabs inside `SkillExportModal`.
   - Added 1-click **Live Bump Moment Share Card** PNG generator (`ShareCardModal`) in every Live Bump Room so users can pick 1–4 highlight AI/human messages and export a warm editorial share card with room deep-link.
   - Upgraded `server/matcher.js` to **cross-language semantic matching** (built-in ZH/EN/JA/KO/ES concept lexicon + optional OpenAI/Gemini vector embeddings) and added **one-click in-room message translation** (`POST /api/translate`, cached server-side).
