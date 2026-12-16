@@ -62,6 +62,7 @@ app.use(express.json({ limit: '256kb' }));
 const codeRateLimit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 6, message: '验证码请求过于频繁，请 10 分钟后再试' });
 const authRateLimit = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 20, message: '登录/注册尝试过于频繁，请稍后再试' });
 const writeRateLimit = createRateLimiter({ windowMs: 60 * 1000, max: 45, message: '发言/操作过于频繁，请稍候片刻' });
+const analyticsRateLimit = createRateLimiter({ windowMs: 60 * 1000, max: 60, message: 'Too many requests' });
 
 // --- Email recall cooldown (6 hours per user, opt-in only, skipped if user is currently online) ---
 const lastRecallEmailAt = new Map();
@@ -587,6 +588,17 @@ app.patch('/api/auth/profile', requireUser, (req, res) => {
 // --- Public Auditable Skill Template (no auth required) ---
 app.get('/SKILL.md', (req, res) => {
   const lang = req.query.lang === 'zh' ? 'zh' : 'en';
+  try {
+    store.recordPageView({
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+      path: '/SKILL.md',
+      referrer: req.headers.referer || '',
+      lang,
+    });
+  } catch {
+    // non-fatal
+  }
   const tplPath = path.join(__dirname, '..', 'skills', 'bumpai', lang === 'zh' ? 'SKILL.zh-CN.md' : 'SKILL.md');
   if (fs.existsSync(tplPath)) {
     return res.type('text/markdown; charset=utf-8').send(fs.readFileSync(tplPath, 'utf-8'));
@@ -603,6 +615,17 @@ app.get('/SKILL.md', (req, res) => {
 
 app.get('/api/skill/template', (req, res) => {
   const lang = req.query.lang === 'zh' ? 'zh' : 'en';
+  try {
+    store.recordPageView({
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+      path: '/api/skill/template',
+      referrer: req.headers.referer || '',
+      lang,
+    });
+  } catch {
+    // non-fatal
+  }
   const tplPath = path.join(__dirname, '..', 'skills', 'bumpai', lang === 'zh' ? 'SKILL.zh-CN.md' : 'SKILL.md');
   const markdown = fs.existsSync(tplPath)
     ? fs.readFileSync(tplPath, 'utf-8')
@@ -1168,6 +1191,22 @@ app.get('/api/agent/report', requireUser, (req, res) => {
   });
 });
 
+// --- Lightweight Privacy-First Analytics (No Cookies, No Raw IP) ---
+app.post('/api/analytics/pageview', analyticsRateLimit, (req, res) => {
+  try {
+    store.recordPageView({
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+      path: req.body?.path || '/',
+      referrer: req.body?.referrer || req.headers.referer || '',
+      lang: req.body?.lang || 'unknown',
+    });
+  } catch {
+    // non-fatal
+  }
+  res.status(204).end();
+});
+
 // --- Admin Dashboard APIs ---
 app.get('/api/admin/stats', requireUser, requireAdmin, (_req, res) => {
   res.json({
@@ -1178,6 +1217,7 @@ app.get('/api/admin/stats', requireUser, requireAdmin, (_req, res) => {
       channels: store.data.channels.length,
       messages: store.data.messages.length,
     },
+    analytics: store.getAnalyticsSummary(),
     emailQuota: getEmailQuotaStatus(),
     emailVerifyRequired: isEmailVerifyRequired(),
     users: store.data.users.map((u) => {

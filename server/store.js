@@ -414,8 +414,20 @@ class SqliteStore {
         created_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_ai_act_user ON ai_activity(user_id, created_at DESC);
+      CREATE TABLE IF NOT EXISTS page_views (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        day TEXT NOT NULL,
+        visitor_hash TEXT NOT NULL,
+        path TEXT NOT NULL,
+        referrer TEXT NOT NULL DEFAULT 'Direct',
+        lang TEXT NOT NULL DEFAULT 'unknown',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_pv_day ON page_views(day);
+      CREATE INDEX IF NOT EXISTS idx_pv_day_visitor ON page_views(day, visitor_hash);
     `);
 
+    this.analyticsSalt = process.env.ANALYTICS_SALT || crypto.randomBytes(16).toString('hex');
     this.data = this.loadState();
   }
 
@@ -693,6 +705,114 @@ class SqliteStore {
         todayEvents: activities.filter((a) => a.createdAt.startsWith(todayStr)).length,
       },
       activities,
+    };
+  }
+
+  // --- Privacy-First Lightweight Analytics (zero cookies, no raw IP stored) ---
+  recordPageView({ ip = '', userAgent = '', path: rawPath = '/', referrer: rawRef = '', lang = 'unknown' }) {
+    const ua = String(userAgent || '');
+    const cleanPath = String(rawPath || '/').split('?')[0].slice(0, 120) || '/';
+    // Skip obvious health-check/crawler bots on normal pages, but still allow /SKILL.md fetches
+    if (cleanPath !== '/SKILL.md' && /bot|crawler|spider|slurp|headless|uptime|bingpreview|facebookexternalhit/i.test(ua)) {
+      return false;
+    }
+
+    let refHost = 'Direct';
+    if (rawRef && typeof rawRef === 'string') {
+      try {
+        const u = new URL(rawRef);
+        const h = u.hostname.replace(/^www\./i, '').toLowerCase();
+        if (h && h !== 'bumpai.bond' && h !== 'localhost' && h !== '127.0.0.1') {
+          refHost = h.slice(0, 80);
+        }
+      } catch {
+        // ignore invalid referrer
+      }
+    }
+
+    const now = new Date();
+    const day = now.toISOString().slice(0, 10);
+    const visitorHash = crypto
+      .createHash('sha256')
+      .update(`${this.analyticsSalt}:${day}:${ip}:${ua.slice(0, 80)}`)
+      .digest('hex')
+      .slice(0, 16);
+    const cleanLang = ['zh', 'en', 'ja', 'ko', 'es'].includes(String(lang)) ? String(lang) : 'other';
+
+    this.db
+      .prepare(
+        'INSERT INTO page_views (day, visitor_hash, path, referrer, lang, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .run(day, visitorHash, cleanPath, refHost, cleanLang, now.toISOString());
+    return true;
+  }
+
+  getAnalyticsSummary() {
+    const today = new Date();
+    const days = [];
+    for (let i = 6; i >= 0; i -= 1) {
+      const d = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
+      days.push(d.toISOString().slice(0, 10));
+    }
+    const todayStr = days[days.length - 1];
+    const start7d = days[0];
+
+    const todayRow = this.db
+      .prepare('SELECT COUNT(*) AS pv, COUNT(DISTINCT visitor_hash) AS uv FROM page_views WHERE day = ?')
+      .get(todayStr);
+    const last7dRow = this.db
+      .prepare('SELECT COUNT(*) AS pv, COUNT(DISTINCT visitor_hash) AS uv FROM page_views WHERE day >= ?')
+      .get(start7d);
+    const totalRow = this.db
+      .prepare('SELECT COUNT(*) AS pv, COUNT(DISTINCT visitor_hash) AS uv FROM page_views')
+      .get();
+    const skillRow = this.db
+      .prepare(
+        "SELECT COUNT(*) AS c FROM page_views WHERE day >= ? AND (path = '/SKILL.md' OR path = '/api/skill/template')"
+      )
+      .get(start7d);
+
+    const dailyRows = this.db
+      .prepare(
+        'SELECT day, COUNT(*) AS pv, COUNT(DISTINCT visitor_hash) AS uv FROM page_views WHERE day >= ? GROUP BY day ORDER BY day ASC'
+      )
+      .all(start7d);
+    const byDay = new Map(dailyRows.map((r) => [r.day, { day: r.day, pv: Number(r.pv), uv: Number(r.uv) }]));
+    const daily = days.map((d) => byDay.get(d) || { day: d, pv: 0, uv: 0 });
+
+    const topReferrers = this.db
+      .prepare(
+        'SELECT referrer, COUNT(*) AS pv, COUNT(DISTINCT visitor_hash) AS uv FROM page_views WHERE day >= ? GROUP BY referrer ORDER BY uv DESC, pv DESC LIMIT 8'
+      )
+      .all(start7d)
+      .map((r) => ({ referrer: r.referrer, pv: Number(r.pv), uv: Number(r.uv) }));
+
+    const topPaths = this.db
+      .prepare(
+        'SELECT path, COUNT(*) AS pv, COUNT(DISTINCT visitor_hash) AS uv FROM page_views WHERE day >= ? GROUP BY path ORDER BY pv DESC LIMIT 8'
+      )
+      .all(start7d)
+      .map((r) => ({ path: r.path, pv: Number(r.pv), uv: Number(r.uv) }));
+
+    const languages = this.db
+      .prepare(
+        'SELECT lang, COUNT(DISTINCT visitor_hash) AS uv, COUNT(*) AS pv FROM page_views WHERE day >= ? GROUP BY lang ORDER BY uv DESC LIMIT 6'
+      )
+      .all(start7d)
+      .map((r) => ({ lang: r.lang, uv: Number(r.uv), pv: Number(r.pv) }));
+
+    return {
+      todayPv: Number(todayRow?.pv || 0),
+      todayUv: Number(todayRow?.uv || 0),
+      last7dPv: Number(last7dRow?.pv || 0),
+      last7dUv: Number(last7dRow?.uv || 0),
+      totalPv: Number(totalRow?.pv || 0),
+      totalUv: Number(totalRow?.uv || 0),
+      skillViews7d: Number(skillRow?.c || 0),
+      daily,
+      topReferrers,
+      topPaths,
+      languages,
     };
   }
 }

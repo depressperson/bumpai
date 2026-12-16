@@ -75,7 +75,23 @@ export default function App() {
   const [newChDesc, setNewChDesc] = useState('');
 
   const bottomRef = useRef(null);
+  const trackedRef = useRef(false);
   const activeViewRef = useRef(activeView);
+
+  useEffect(() => {
+    if (trackedRef.current) return;
+    trackedRef.current = true;
+    fetch('/api/analytics/pageview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        path: window.location.pathname || '/',
+        referrer: document.referrer || '',
+        lang,
+      }),
+      keepalive: true,
+    }).catch(() => {});
+  }, [lang]);
   activeViewRef.current = activeView;
   const userRef = useRef(user);
   userRef.current = user;

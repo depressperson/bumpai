@@ -186,6 +186,8 @@ EMAIL_VERIFY_REQUIRED=true
 
 ## 更新日志
 
+- **2026-12-16**
+  - 新增内置零依赖、隐私优先的轻量级流量统计（`POST /api/analytics/pageview` + 服务端 `/SKILL.md` 审查追踪），基于原生 SQLite `page_views` 表，无 Cookie、不存原始 IP、不受广告拦截器影响；站长管理后台新增「访客流量」面板，实时展示今日/近 7 天 UV/PV、每日趋势、流量来源（Referrers）、访客语种与 `SKILL.md` 审查次数。
 - **2026-12-15**
   - 优化 `README.md` 与 `README.zh-CN.md` 首屏展示：新增状态徽章、可点击视觉卡片（`public/og-card.svg`）、30 秒流程图以及免登录实时房间与公开 `SKILL.md` 直达入口。
 - **2026-12-14**

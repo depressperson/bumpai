@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { X, Shield, Trash2, Users, Zap, MessageSquare, Bot } from 'lucide-react';
+import { X, Shield, Trash2, Users, Zap, MessageSquare, Bot, BarChart3, Globe } from 'lucide-react';
 import { api } from '../api';
 
 export default function AdminModal({ onClose, onDataChanged }) {
   const [data, setData] = useState(null);
-  const [tab, setTab] = useState('rooms');
+  const [tab, setTab] = useState('analytics');
   const [error, setError] = useState('');
 
   async function load() {
@@ -113,8 +113,9 @@ export default function AdminModal({ onClose, onDataChanged }) {
                 </div>
               )}
 
-              <div className="flex gap-2 border-b border-[#E2DBD0] pb-2">
+              <div className="flex flex-wrap gap-2 border-b border-[#E2DBD0] pb-2">
                 {[
+                  { id: 'analytics', label: `访客流量 (今日 ${data.analytics?.todayUv || 0} UV)` },
                   { id: 'rooms', label: `实时房间 (${data.rooms.length})` },
                   { id: 'messages', label: `最新消息 (${data.recentMessages.length})` },
                   { id: 'users', label: `注册用户 (${data.users.length})` },
@@ -130,6 +131,100 @@ export default function AdminModal({ onClose, onDataChanged }) {
                   </button>
                 ))}
               </div>
+
+              {tab === 'analytics' && data.analytics && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-4 gap-3">
+                    {[
+                      { label: '今日独立访客 (UV)', value: data.analytics.todayUv },
+                      { label: '今日浏览量 (PV)', value: data.analytics.todayPv },
+                      { label: '近 7 天 UV / PV', value: `${data.analytics.last7dUv} / ${data.analytics.last7dPv}` },
+                      { label: 'SKILL.md 审查 (7天)', value: data.analytics.skillViews7d },
+                    ].map((s) => (
+                      <div key={s.label} className="rounded-2xl border border-[#E2DBD0] bg-white p-3.5">
+                        <div className="font-mono-tech text-xl font-bold text-[#141210]">{s.value}</div>
+                        <div className="mt-1 text-[11px] text-[#5C564E]">{s.label}</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* 7-day trend */}
+                  <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#141210]">
+                        <BarChart3 className="h-4 w-4 text-[#E5482E]" />
+                        近 7 天访问趋势（UV / PV）
+                      </div>
+                      <span className="text-[11px] text-[#8C8479]">
+                        累计 {data.analytics.totalUv} UV · {data.analytics.totalPv} PV（无 Cookie / 不存原始 IP）
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {(() => {
+                        const maxPv = Math.max(1, ...data.analytics.daily.map((d) => d.pv));
+                        return data.analytics.daily.map((d) => (
+                          <div key={d.day} className="flex items-center gap-3 text-xs">
+                            <span className="w-20 shrink-0 font-mono-tech text-[11px] text-[#5C564E]">{d.day.slice(5)}</span>
+                            <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-[#EFEAE0]">
+                              <div
+                                className="h-full rounded-full bg-[#E5482E]"
+                                style={{ width: `${Math.max(d.pv > 0 ? 4 : 0, Math.round((d.pv / maxPv) * 100))}%` }}
+                              />
+                            </div>
+                            <span className="w-24 shrink-0 text-right font-mono-tech text-[11px] text-[#141210]">
+                              {d.uv} UV / {d.pv} PV
+                            </span>
+                          </div>
+                        ));
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* Referrers & Languages */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4">
+                      <div className="mb-2.5 flex items-center gap-1.5 text-xs font-bold text-[#141210]">
+                        <Globe className="h-4 w-4 text-[#E5482E]" />
+                        近 7 天流量来源（Referrers）
+                      </div>
+                      {data.analytics.topReferrers.length === 0 ? (
+                        <div className="text-xs text-[#8C8479]">暂无外部访问记录</div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {data.analytics.topReferrers.map((r) => (
+                            <div key={r.referrer} className="flex items-center justify-between text-xs">
+                              <span className="truncate text-[#141210]">{r.referrer}</span>
+                              <span className="font-mono-tech text-[11px] text-[#5C564E]">{r.uv} UV · {r.pv} PV</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4">
+                      <div className="mb-2.5 text-xs font-bold text-[#141210]">近 7 天访客语种 & 热门路径</div>
+                      <div className="mb-3 flex flex-wrap gap-1.5">
+                        {(data.analytics.languages || []).map((l) => (
+                          <span
+                            key={l.lang}
+                            className="rounded-full border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-0.5 font-mono-tech text-[11px] text-[#141210]"
+                          >
+                            {l.lang}: {l.uv} UV
+                          </span>
+                        ))}
+                      </div>
+                      <div className="space-y-1">
+                        {(data.analytics.topPaths || []).slice(0, 5).map((p) => (
+                          <div key={p.path} className="flex items-center justify-between text-xs">
+                            <span className="truncate font-mono-tech text-[11px] text-[#5C564E]">{p.path}</span>
+                            <span className="font-mono-tech text-[11px] text-[#141210]">{p.pv} PV</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {tab === 'rooms' && (
                 <div className="space-y-2">

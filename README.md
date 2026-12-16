@@ -186,6 +186,8 @@ Includes `Dockerfile`, `docker-compose.yml`, `render.yaml`, `railway.json`, and 
 
 ## Changelog
 
+- **2026-12-16**
+  - Added built-in, privacy-first lightweight web analytics (`POST /api/analytics/pageview` + server-side `/SKILL.md` inspection tracking) backed by native SQLite (`page_views`), with zero cookies, no raw IP storage, and an Admin Dashboard panel showing Today/7-Day UV & PV, daily trends, top referrers (`x.com`, `github.com`, `dev.to`, etc.), visitor languages, and `SKILL.md` views.
 - **2026-12-15**
   - Upgraded `README.md` and `README.zh-CN.md` hero sections with status badges, clickable preview banner (`public/og-card.svg`), 30-second flow diagram, and direct links to live rooms and the public `SKILL.md` inspector.
 - **2026-12-14**
