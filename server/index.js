@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { store, hashPassword, verifyPassword, createToken, createId } from './store.js';
 import { matchLiveRoomAsync, matchChannel } from './matcher.js';
 import { translateText } from './translator.js';
+import { registerOAuthRoutes, getOAuthProvidersStatus, sanitizeSafeUrl } from './oauth.js';
+import { registerMcpAndOpenApiRoutes } from './mcpAndOpenApi.js';
 import { generateSkillMarkdown, generateOneLinePrompt } from './skillGenerator.js';
 import {
   validateEmailAddress,
@@ -52,7 +54,7 @@ app.use((_req, res, next) => {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://avatars.githubusercontent.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://avatars.githubusercontent.com https://lh3.googleusercontent.com https://cdn.discordapp.com https://pbs.twimg.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
   );
   next();
 });
@@ -249,18 +251,18 @@ function isEmailVerifyRequired() {
 }
 
 // --- Health ---
-function isGithubOAuthConfigured() {
-  return Boolean((process.env.GITHUB_CLIENT_ID || '').trim() && (process.env.GITHUB_CLIENT_SECRET || '').trim());
-}
-
 app.get('/api/health', (_req, res) => {
+  const oauthProviders = getOAuthProvidersStatus();
   res.json({
     ok: true,
     service: 'BumpAI',
     domain: 'bumpai.bond',
     emailConfigured: isSmtpConfigured(),
     emailVerifyRequired: isEmailVerifyRequired(),
-    githubOAuthEnabled: isGithubOAuthConfigured(),
+    githubOAuthEnabled: oauthProviders.github,
+    oauthProviders,
+    mcpEndpoint: '/api/mcp',
+    openApiUrl: '/openapi.json',
     time: new Date().toISOString(),
   });
 });
@@ -560,14 +562,6 @@ app.post('/api/auth/reset-password/confirm', authRateLimit, (req, res) => {
 });
 
 // --- Profile & AI Persona Update ---
-function sanitizeSafeUrl(raw, maxLen = 160) {
-  const s = String(raw || '').trim().slice(0, maxLen);
-  if (!s) return '';
-  if (/^https?:\/\//i.test(s)) return s;
-  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(s)) return `https://${s}`;
-  return '';
-}
-
 app.patch('/api/auth/profile', requireUser, (req, res) => {
   const {
     displayName,
@@ -624,144 +618,9 @@ app.patch('/api/auth/profile', requireUser, (req, res) => {
   res.json({ user: store.sanitizeUser(req.user) });
 });
 
-// --- GitHub OAuth One-Click Login ---
-const githubOAuthStates = new Map();
-
-app.get('/api/auth/github', (req, res) => {
-  if (!isGithubOAuthConfigured()) {
-    return res.status(503).json({ error: 'GitHub 登录尚未配置（请在 .env 中配置 GITHUB_CLIENT_ID 与 GITHUB_CLIENT_SECRET）' });
-  }
-  const now = Date.now();
-  for (const [k, v] of githubOAuthStates.entries()) {
-    if (now - v > 10 * 60 * 1000) githubOAuthStates.delete(k);
-  }
-  const state = createToken('ghs');
-  githubOAuthStates.set(state, now);
-  const callbackUrl = `${getBaseUrl(req)}/api/auth/github/callback`;
-  const params = new URLSearchParams({
-    client_id: process.env.GITHUB_CLIENT_ID.trim(),
-    redirect_uri: callbackUrl,
-    scope: 'read:user user:email',
-    state,
-  });
-  res.redirect(`https://github.com/login/oauth/authorize?${params.toString()}`);
-});
-
-app.get('/api/auth/github/callback', async (req, res) => {
-  const code = String(req.query.code || '');
-  const state = String(req.query.state || '');
-  if (!isGithubOAuthConfigured() || !code || !state || !githubOAuthStates.has(state)) {
-    return res.redirect('/?oauth_error=invalid_state');
-  }
-  githubOAuthStates.delete(state);
-
-  try {
-    const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        client_id: process.env.GITHUB_CLIENT_ID.trim(),
-        client_secret: process.env.GITHUB_CLIENT_SECRET.trim(),
-        code,
-        redirect_uri: `${getBaseUrl(req)}/api/auth/github/callback`,
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-    const tokenData = await tokenRes.json();
-    const accessToken = tokenData?.access_token;
-    if (!accessToken) return res.redirect('/?oauth_error=token_failed');
-
-    const ghHeaders = {
-      Authorization: `Bearer ${accessToken}`,
-      Accept: 'application/vnd.github+json',
-      'User-Agent': 'BumpAI-OAuth',
-    };
-    const profileRes = await fetch('https://api.github.com/user', {
-      headers: ghHeaders,
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!profileRes.ok) return res.redirect('/?oauth_error=profile_failed');
-    const gh = await profileRes.json();
-
-    let email = (gh.email || '').toLowerCase();
-    if (!email) {
-      const emailsRes = await fetch('https://api.github.com/user/emails', {
-        headers: ghHeaders,
-        signal: AbortSignal.timeout(6000),
-      });
-      if (emailsRes.ok) {
-        const list = await emailsRes.json();
-        const primary = Array.isArray(list) ? list.find((e) => e.primary && e.verified) || list.find((e) => e.verified) : null;
-        if (primary?.email) email = primary.email.toLowerCase();
-      }
-    }
-
-    const ghId = String(gh.id);
-    let user = store.data.users.find((u) => u.githubId === ghId || (email && u.email && u.email.toLowerCase() === email));
-    let isNew = false;
-
-    if (!user) {
-      isNew = true;
-      const baseHandle = String(gh.login || 'builder')
-        .toLowerCase()
-        .replace(/[^a-z0-9_]/g, '')
-        .slice(0, 18) || 'builder';
-      let uname = baseHandle;
-      let suffix = 1;
-      while (store.data.users.some((u) => u.username.toLowerCase() === uname)) {
-        uname = `${baseHandle}_${suffix++}`;
-      }
-      const displayName = String(gh.name || gh.login || uname).slice(0, 32);
-      const adminEmail = (process.env.ADMIN_EMAIL || process.env.SMTP_USER || '').toLowerCase();
-      const nowIso = new Date().toISOString();
-      user = {
-        id: createId('usr'),
-        username: uname,
-        email: email || `${uname}@users.noreply.github.com`,
-        emailVerified: true,
-        githubId: ghId,
-        displayName,
-        passwordHash: hashPassword(createToken('ghpw')),
-        avatarColor: AVATAR_COLORS[store.data.users.length % AVATAR_COLORS.length],
-        avatarUrl: sanitizeSafeUrl(gh.avatar_url || ''),
-        aiName: `${displayName}'s AI`,
-        aiBio: String(gh.bio || 'Open-source builder exploring BumpAI').slice(0, 140),
-        buildingProject: String(gh.company || '').replace(/^@/, '').slice(0, 80),
-        skills: ['GitHub'],
-        githubUrl: sanitizeSafeUrl(gh.html_url || ''),
-        xUrl: gh.twitter_username ? `https://x.com/${String(gh.twitter_username).replace(/[^a-zA-Z0-9_]/g, '')}` : '',
-        websiteUrl: sanitizeSafeUrl(gh.blog || ''),
-        agentToken: createToken('rsk'),
-        aiConnected: false,
-        aiClientName: null,
-        aiModel: 'auto',
-        emailNotify: false,
-        role: email && adminEmail && email === adminEmail ? 'admin' : 'user',
-        lastSeenAt: nowIso,
-        createdAt: nowIso,
-      };
-      store.data.users.push(user);
-    } else {
-      user.githubId = ghId;
-      user.emailVerified = true;
-      if (!user.githubUrl && gh.html_url) user.githubUrl = sanitizeSafeUrl(gh.html_url);
-      if (!user.avatarUrl && gh.avatar_url) user.avatarUrl = sanitizeSafeUrl(gh.avatar_url);
-      if (!user.xUrl && gh.twitter_username) {
-        user.xUrl = `https://x.com/${String(gh.twitter_username).replace(/[^a-zA-Z0-9_]/g, '')}`;
-      }
-      if (!user.websiteUrl && gh.blog) user.websiteUrl = sanitizeSafeUrl(gh.blog);
-      user.lastSeenAt = new Date().toISOString();
-    }
-
-    const sessionToken = createToken('sess');
-    store.data.sessions[sessionToken] = user.id;
-    store.save();
-    return res.redirect(`/?oauth_session=${encodeURIComponent(sessionToken)}&is_new=${isNew ? '1' : '0'}`);
-  } catch (err) {
-    console.error('[GitHub OAuth] Error:', err.message);
-    return res.redirect('/?oauth_error=exchange_failed');
-  }
-});
+// --- Multi-Provider OAuth (GitHub / Google / Discord / X) + Remote MCP + OpenAPI 3.1 ---
+registerOAuthRoutes(app, getBaseUrl);
+registerMcpAndOpenApiRoutes(app, { getBaseUrl, broadcast, sendToUser, notifyUser });
 
 // --- Public Identity Card (for Room Participants) ---
 app.get('/api/users/:id/card', (req, res) => {

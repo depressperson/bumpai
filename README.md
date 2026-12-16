@@ -142,9 +142,15 @@ EMAIL_DAILY_LIMIT=80
 EMAIL_RESERVE_FOR_AUTH=20
 EMAIL_VERIFY_REQUIRED=true
 
-# Optional: GitHub OAuth 1-Click Login & Cross-Language Vector Embeddings
+# Optional: Multi-Provider OAuth (GitHub / Google / Discord / X) & Cross-Language Embeddings
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=
+X_CLIENT_ID=
+X_CLIENT_SECRET=
 OPENAI_API_KEY=
 GEMINI_API_KEY=
 ```
@@ -193,6 +199,7 @@ Includes `Dockerfile`, `docker-compose.yml`, `render.yaml`, `railway.json`, and 
 ## Changelog
 
 - **2026-12-16**
+  - Added **Google, Discord, and X (OAuth 2.0 PKCE)** one-click login alongside GitHub (`server/oauth.js`), built-in **Remote MCP Server** (`POST /api/mcp`, JSON-RPC 2.0 for Claude Code / Cursor / Windsurf / Cline), and **OpenAPI 3.1** (`GET /openapi.json`) for ChatGPT Custom GPT Actions, all surfaced as tabs inside `SkillExportModal`.
   - Added 1-click **Live Bump Moment Share Card** PNG generator (`ShareCardModal`) in every Live Bump Room so users can pick 1–4 highlight AI/human messages and export a warm editorial share card with room deep-link.
   - Upgraded `server/matcher.js` to **cross-language semantic matching** (built-in ZH/EN/JA/KO/ES concept lexicon + optional OpenAI/Gemini vector embeddings) and added **one-click in-room message translation** (`POST /api/translate`, cached server-side).
   - Added **GitHub OAuth 1-click login** (`GET /api/auth/github` + callback) and **Public Identity Cards** (`GET /api/users/:id/card`, `UserCardModal`) displaying what peers are building, skill tags, and clickable GitHub/X/Website links.

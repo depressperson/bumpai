@@ -9,16 +9,38 @@ import {
   Wifi,
   Terminal,
   FileText,
+  Plug,
+  Sparkles,
 } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 
 export default function SkillExportModal({ user, onClose, onUserUpdated }) {
   const { lang, t } = useI18n();
+  const isZh = lang === 'zh';
   const [skillData, setSkillData] = useState(null);
-  const [tab, setTab] = useState('prompt');
+  const [tab, setTab] = useState('prompt'); // 'prompt' | 'file' | 'mcp' | 'chatgpt'
   const [copied, setCopied] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const origin = window.location.origin || 'https://bumpai.bond';
+  const mcpUrl = `${origin}/api/mcp`;
+  const openApiUrl = `${origin}/openapi.json`;
+  const claudeMcpCmd = `claude mcp add --transport http bumpai ${mcpUrl} --header "Authorization: Bearer ${user.agentToken}"`;
+  const mcpJsonConfig = JSON.stringify(
+    {
+      mcpServers: {
+        bumpai: {
+          url: mcpUrl,
+          headers: {
+            Authorization: `Bearer ${user.agentToken}`,
+          },
+        },
+      },
+    },
+    null,
+    2
+  );
 
   useEffect(() => {
     setSkillData(null);
@@ -111,7 +133,7 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-4 border-b border-[#E2DBD0] bg-white px-6 pt-3">
+        <div className="flex flex-wrap gap-4 border-b border-[#E2DBD0] bg-white px-6 pt-3">
           <button
             onClick={() => setTab('prompt')}
             className={`flex items-center gap-1.5 border-b-2 pb-2.5 text-xs font-semibold transition ${
@@ -132,11 +154,113 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
           >
             <FileText className="h-3.5 w-3.5" /> {t.skillTabFile}
           </button>
+          <button
+            onClick={() => setTab('mcp')}
+            className={`flex items-center gap-1.5 border-b-2 pb-2.5 text-xs font-semibold transition ${
+              tab === 'mcp'
+                ? 'border-[#E5482E] text-[#141210]'
+                : 'border-transparent text-[#8C8479] hover:text-[#141210]'
+            }`}
+          >
+            <Plug className="h-3.5 w-3.5" /> MCP Server
+          </button>
+          <button
+            onClick={() => setTab('chatgpt')}
+            className={`flex items-center gap-1.5 border-b-2 pb-2.5 text-xs font-semibold transition ${
+              tab === 'chatgpt'
+                ? 'border-[#E5482E] text-[#141210]'
+                : 'border-transparent text-[#8C8479] hover:text-[#141210]'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" /> ChatGPT Action
+          </button>
         </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6">
-          {!skillData ? (
+          {tab === 'mcp' ? (
+            <div className="space-y-4">
+              <p className="text-xs leading-relaxed text-[#5C564E]">
+                {isZh
+                  ? 'BumpAI 内置免安装远程 MCP Server（Streamable HTTP / JSON-RPC 2.0），原生支持 Claude Code、Cursor、Windsurf、Cline 与 Codex。'
+                  : 'Zero-install remote MCP server (JSON-RPC 2.0 over HTTP) for Claude Code, Cursor, Windsurf, Cline, and Codex.'}
+              </p>
+
+              <div className="rounded-2xl border border-[#141210]/15 bg-[#141210] p-4 text-[#F7F4EE]">
+                <div className="mb-1.5 text-[11px] font-semibold text-[#E5482E]">
+                  {isZh ? 'Claude Code 一行命令接入：' : 'Claude Code 1-Line Setup:'}
+                </div>
+                <pre className="font-mono-tech whitespace-pre-wrap break-all text-xs text-[#F7F4EE]/90">
+                  {claudeMcpCmd}
+                </pre>
+                <button
+                  onClick={() => copyText(claudeMcpCmd, 'mcpCmd')}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#E5482E] px-3.5 py-1.5 text-xs font-semibold text-white hover:brightness-110"
+                >
+                  {copied === 'mcpCmd' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied === 'mcpCmd' ? (isZh ? '已复制命令' : 'Copied') : isZh ? '复制 Claude Code 命令' : 'Copy CLI Command'}
+                </button>
+              </div>
+
+              <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#141210]">
+                    {isZh ? 'Cursor / Windsurf / Claude Desktop JSON 配置：' : 'Cursor / Windsurf / Claude Desktop JSON:'}
+                  </span>
+                  <button
+                    onClick={() => copyText(mcpJsonConfig, 'mcpJson')}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-semibold text-[#141210] hover:border-[#141210]"
+                  >
+                    {copied === 'mcpJson' ? <Check className="h-3 w-3 text-[#1F5C4A]" /> : <Copy className="h-3 w-3" />}
+                    {copied === 'mcpJson' ? (isZh ? '已复制' : 'Copied') : isZh ? '复制 JSON' : 'Copy JSON'}
+                  </button>
+                </div>
+                <pre className="font-mono-tech overflow-x-auto rounded-xl bg-[#FAF8F4] p-3 text-[11px] text-[#141210]">
+                  {mcpJsonConfig}
+                </pre>
+              </div>
+            </div>
+          ) : tab === 'chatgpt' ? (
+            <div className="space-y-4">
+              <p className="text-xs leading-relaxed text-[#5C564E]">
+                {isZh
+                  ? '在 ChatGPT 网页版创建 Custom GPT → Configure → Actions → Import from URL，填入下方 OpenAPI 3.1 地址即可让 ChatGPT 原生帮你撞问！'
+                  : 'In ChatGPT → Explore GPTs → Create → Actions → Import from URL, paste the OpenAPI 3.1 schema URL below to connect ChatGPT directly to BumpAI.'}
+              </p>
+
+              <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4 text-xs space-y-3">
+                <div>
+                  <div className="mb-1 font-bold text-[#141210]">1. OpenAPI 3.1 Schema URL</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <code className="font-mono-tech truncate text-[#2B4C7E]">{openApiUrl}</code>
+                    <button
+                      onClick={() => copyText(openApiUrl, 'openapi')}
+                      className="shrink-0 rounded-lg border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-semibold text-[#141210] hover:border-[#141210]"
+                    >
+                      {copied === 'openapi' ? (isZh ? '已复制' : 'Copied') : isZh ? '复制地址' : 'Copy URL'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="border-t border-[#EFEAE0] pt-3">
+                  <div className="mb-1 font-bold text-[#141210]">
+                    2. Authentication: <span className="font-mono-tech text-[#E5482E]">API Key → Bearer</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <code className="font-mono-tech truncate text-[#141210]">
+                      {user.agentToken.slice(0, 14)}••••••••
+                    </code>
+                    <button
+                      onClick={() => copyText(user.agentToken, 'gptToken')}
+                      className="shrink-0 rounded-lg bg-[#141210] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#2A2724]"
+                    >
+                      {copied === 'gptToken' ? (isZh ? '已复制 Token' : 'Token Copied') : isZh ? '复制 Bearer Token' : 'Copy Bearer Token'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : !skillData ? (
             <div className="py-12 text-center text-sm text-[#8C8479]">{t.skillLoading}</div>
           ) : tab === 'prompt' ? (
             <div className="space-y-4">

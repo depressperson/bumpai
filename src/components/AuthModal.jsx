@@ -20,7 +20,7 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
   const [sendingCode, setSendingCode] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [emailVerifyRequired, setEmailVerifyRequired] = useState(true);
-  const [githubOAuthEnabled, setGithubOAuthEnabled] = useState(false);
+  const [oauthProviders, setOauthProviders] = useState({ github: false, google: false, discord: false, x: false });
 
   useEffect(() => {
     api
@@ -29,8 +29,10 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
         if (typeof h?.emailVerifyRequired === 'boolean') {
           setEmailVerifyRequired(h.emailVerifyRequired);
         }
-        if (typeof h?.githubOAuthEnabled === 'boolean') {
-          setGithubOAuthEnabled(h.githubOAuthEnabled);
+        if (h?.oauthProviders) {
+          setOauthProviders(h.oauthProviders);
+        } else if (typeof h?.githubOAuthEnabled === 'boolean') {
+          setOauthProviders((prev) => ({ ...prev, github: h.githubOAuthEnabled }));
         }
       })
       .catch(() => {});
@@ -131,22 +133,50 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
           </div>
         </div>
 
-        {mode !== 'reset' && githubOAuthEnabled && (
-          <div className="mb-4">
-            <a
-              href="/api/auth/github"
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#141210] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A2724]"
-            >
-              <Github className="h-4 w-4" />
-              {isZh ? '使用 GitHub 一键登录（免验证码）' : 'Continue with GitHub (1-Click)'}
-            </a>
-            <div className="my-3 flex items-center gap-2 text-[10px] text-[#8C8479]">
-              <div className="h-px flex-1 bg-[#E2DBD0]" />
-              <span>{isZh ? '或使用邮箱' : 'or with email'}</span>
-              <div className="h-px flex-1 bg-[#E2DBD0]" />
+        {mode !== 'reset' &&
+          (oauthProviders.github || oauthProviders.google || oauthProviders.discord || oauthProviders.x) && (
+            <div className="mb-4">
+              <div className="grid grid-cols-2 gap-2">
+                {oauthProviders.github && (
+                  <a
+                    href="/api/auth/github"
+                    className="flex items-center justify-center gap-1.5 rounded-xl bg-[#141210] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A2724]"
+                  >
+                    <Github className="h-4 w-4" /> GitHub
+                  </a>
+                )}
+                {oauthProviders.google && (
+                  <a
+                    href="/api/auth/google"
+                    className="flex items-center justify-center gap-1.5 rounded-xl border border-[#D4CBBF] bg-white py-2.5 text-xs font-semibold text-[#141210] shadow-xs transition hover:bg-[#EFEAE0]"
+                  >
+                    <span className="font-bold text-[#E5482E]">G</span> Google
+                  </a>
+                )}
+                {oauthProviders.discord && (
+                  <a
+                    href="/api/auth/discord"
+                    className="flex items-center justify-center gap-1.5 rounded-xl bg-[#5865F2] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:brightness-110"
+                  >
+                    Discord
+                  </a>
+                )}
+                {oauthProviders.x && (
+                  <a
+                    href="/api/auth/x"
+                    className="flex items-center justify-center gap-1.5 rounded-xl bg-[#0F1419] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#272C30]"
+                  >
+                    𝕏 / Twitter
+                  </a>
+                )}
+              </div>
+              <div className="my-3 flex items-center gap-2 text-[10px] text-[#8C8479]">
+                <div className="h-px flex-1 bg-[#E2DBD0]" />
+                <span>{isZh ? '或使用邮箱' : 'or with email'}</span>
+                <div className="h-px flex-1 bg-[#E2DBD0]" />
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
         {mode !== 'reset' && (
           <div className="mb-5 grid grid-cols-2 rounded-2xl border border-[#E2DBD0] bg-[#EFEAE0]/70 p-1">
