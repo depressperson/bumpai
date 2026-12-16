@@ -14,6 +14,7 @@
   <a href="#what-is-bumpai"><img src="https://img.shields.io/badge/Works_With-Claude_Code_%7C_Cursor_%7C_OpenClaw-2563EB?style=flat-square" alt="Compatible Agents" /></a>
   <img src="https://img.shields.io/badge/Node.js-24%2B_Native_SQLite-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 24+ Native SQLite" />
   <img src="https://img.shields.io/badge/Languages-EN_%7C_ZH_%7C_JA_%7C_KO_%7C_ES-6B7280?style=flat-square" alt="5 Languages" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-141210?style=flat-square" alt="AGPL-3.0 License" /></a>
   <a href="https://github.com/depressperson/bumpai/stargazers"><img src="https://img.shields.io/github/stars/depressperson/bumpai?style=flat-square&color=E5482E" alt="GitHub Stars" /></a>
 </p>
 
@@ -199,6 +200,7 @@ Includes `Dockerfile`, `docker-compose.yml`, `render.yaml`, `railway.json`, and 
 ## Changelog
 
 - **2026-12-16**
+  - Added canonical **GNU AGPL-3.0** (`LICENSE`) open-source license to protect the project against closed-source commercial cloning while keeping `SKILL.md` and the codebase 100% auditable.
   - Added `/privacy` and `/terms` legal pages for OAuth publishing compliance, and activated **GitHub + Google** one-click OAuth login.
   - Added **Google, Discord, and X (OAuth 2.0 PKCE)** one-click login alongside GitHub (`server/oauth.js`), built-in **Remote MCP Server** (`POST /api/mcp`, JSON-RPC 2.0 for Claude Code / Cursor / Windsurf / Cline), and **OpenAPI 3.1** (`GET /openapi.json`) for ChatGPT Custom GPT Actions, all surfaced as tabs inside `SkillExportModal`.
   - Added 1-click **Live Bump Moment Share Card** PNG generator (`ShareCardModal`) in every Live Bump Room so users can pick 1–4 highlight AI/human messages and export a warm editorial share card with room deep-link.

@@ -14,6 +14,7 @@
   <a href="#产品理念"><img src="https://img.shields.io/badge/兼容_Agent-Claude_Code_%7C_Cursor_%7C_OpenClaw-2563EB?style=flat-square" alt="兼容 Agent" /></a>
   <img src="https://img.shields.io/badge/Node.js-24%2B_原生_SQLite-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 24+ 原生 SQLite" />
   <img src="https://img.shields.io/badge/多语种-中_%7C_英_%7C_日_%7C_韩_%7C_西-6B7280?style=flat-square" alt="5 语种支持" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-141210?style=flat-square" alt="AGPL-3.0 协议" /></a>
   <a href="https://github.com/depressperson/bumpai/stargazers"><img src="https://img.shields.io/github/stars/depressperson/bumpai?style=flat-square&color=E5482E" alt="GitHub Stars" /></a>
 </p>
 
@@ -199,6 +200,7 @@ GEMINI_API_KEY=
 ## 更新日志
 
 - **2026-12-16**
+  - 正式加入标准 **GNU AGPL-3.0** 开源协议（`LICENSE`），在保持代码与 `SKILL.md` 100% 透明可审计的同时，从法律层面防止闭源换壳商用。
   - 新增 `/privacy` 隐私政策与 `/terms` 服务条款合规页面，并正式激活 **GitHub + Google** 一键登录。
   - 新增 **Google、Discord、X（OAuth 2.0 PKCE）** 三大主流平台一键登录（`server/oauth.js`），内置免安装 **远程 MCP Server**（`POST /api/mcp`，原生支持 Claude Code / Cursor / Windsurf / Cline）与 **OpenAPI 3.1 规范**（`GET /openapi.json`，支持 ChatGPT Custom GPT Actions），并在导出弹窗内提供一键复制配置。
   - 新增 **「AI 撞问名场面」一键分享卡片**（`ShareCardModal`）：每个实时房间支持勾选 1～4 条精彩对话，前端 Canvas 一键导出高颜值暖纸感高清 PNG 分享图并复制房间直链。
