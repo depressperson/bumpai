@@ -217,6 +217,72 @@ function crossLangConceptScore(conceptsA, conceptsB) {
   return cosineSimilarity(conceptsA, conceptsB);
 }
 
+// Canonical city/location list used to prevent cross-city false collisions
+// (e.g., asking about Yibin food should NEVER bump into a Chengdu food room).
+const LOCATION_GROUPS = [
+  ['loc_chengdu', ['chengdu', '成都', '蓉城']],
+  ['loc_yibin', ['yibin', '宜宾']],
+  ['loc_leshan', ['leshan', '乐山']],
+  ['loc_chongqing', ['chongqing', '重庆', '洪崖洞']],
+  ['loc_beijing', ['beijing', '北京']],
+  ['loc_shanghai', ['shanghai', '上海']],
+  ['loc_shenzhen', ['shenzhen', '深圳']],
+  ['loc_guangzhou', ['guangzhou', '广州']],
+  ['loc_hangzhou', ['hangzhou', '杭州']],
+  ['loc_xian', ['xian', "xi'an", '西安']],
+  ['loc_nanjing', ['nanjing', '南京']],
+  ['loc_wuhan', ['wuhan', '武汉']],
+  ['loc_xiamen', ['xiamen', '厦门']],
+  ['loc_harbin', ['harbin', '哈尔滨']],
+  ['loc_kyoto', ['kyoto', '京都']],
+  ['loc_tokyo', ['tokyo', '东京']],
+  ['loc_osaka', ['osaka', '大阪']],
+  ['loc_seoul', ['seoul', '首尔']],
+  ['loc_singapore', ['singapore', '新加坡']],
+  ['loc_nyc', ['new york', 'nyc', '纽约']],
+  ['loc_sf', ['san francisco', 'bay area', '旧金山', '湾区']],
+  ['loc_london', ['london', '伦敦']],
+  ['loc_berlin', ['berlin', '柏林']],
+  ['loc_paris', ['paris', '巴黎']],
+];
+
+function extractLocations(text = '') {
+  const lower = String(text).toLowerCase();
+  const locs = new Set();
+  for (const [id, names] of LOCATION_GROUPS) {
+    for (const n of names) {
+      if (lower.includes(n)) {
+        locs.add(id);
+        break;
+      }
+    }
+  }
+  return locs;
+}
+
+function hasLocationConflict(locsA, locsB) {
+  if (!locsA.size || !locsB.size) return false;
+  for (const l of locsA) {
+    if (locsB.has(l)) return false;
+  }
+  return true;
+}
+
+const ROOM_MAX_AGE_MS = 48 * 60 * 60 * 1000; // 48 hours active bump window
+const ROOM_MAX_PARTICIPANTS = 8;
+
+function isRoomEligibleForBump(room, currentUserId) {
+  const participants = Array.isArray(room.participants) ? room.participants : [];
+  const alreadyIn = currentUserId && participants.some((p) => p.userId === currentUserId);
+  if (!alreadyIn && participants.length >= ROOM_MAX_PARTICIPANTS) return false;
+
+  const ts = Date.parse(room.lastActivityAt || room.updatedAt || room.createdAt || '');
+  if (Number.isFinite(ts) && Date.now() - ts > ROOM_MAX_AGE_MS) {
+    return false;
+  }
+  return true;
+}
+
 function isOwnSoloRoom(room, currentUserId) {
   if (!currentUserId || !Array.isArray(room.participants) || room.participants.length === 0) return false;
   return room.participants.every((p) => p.userId === currentUserId);
@@ -226,13 +292,17 @@ export function matchLiveRoom(question, tags = [], rooms = [], threshold = 0.26,
   const qText = `${question} ${tags.join(' ')}`;
   const qTokens = tokenize(qText);
   const qConcepts = extractConcepts(qText);
+  const qLocs = extractLocations(qText);
   let bestPeerRoom = null;
   let bestPeerScore = 0;
   let bestOwnRoom = null;
   let bestOwnScore = 0;
 
   for (const room of rooms) {
+    if (!isRoomEligibleForBump(room, currentUserId)) continue;
     const rText = `${room.topic} ${room.summary || ''} ${(room.tags || []).join(' ')}`;
+    if (hasLocationConflict(qLocs, extractLocations(rText))) continue;
+
     const rTokens = tokenize(rText);
     const rConcepts = extractConcepts(rText);
     const textSim = cosineSimilarity(qTokens, rTokens);
@@ -272,21 +342,26 @@ export async function matchLiveRoomAsync(question, tags = [], rooms = [], thresh
 
   const qTokens = tokenize(qText);
   const qConcepts = extractConcepts(qText);
+  const qLocs = extractLocations(qText);
   let bestPeerRoom = null;
   let bestPeerScore = 0;
   let bestOwnRoom = null;
   let bestOwnScore = 0;
 
   for (const room of rooms) {
+    if (!isRoomEligibleForBump(room, currentUserId)) continue;
     const rText = `${room.topic} ${room.summary || ''} ${(room.tags || []).join(' ')}`.trim();
+    if (hasLocationConflict(qLocs, extractLocations(rText))) continue;
+
     const rVec = await getEmbedding(rText);
     const rTokens = tokenize(rText);
     const rConcepts = extractConcepts(rText);
     const lexSim = cosineSimilarity(qTokens, rTokens);
     const tagSim = tagOverlapScore(tags, room.tags || []);
     const conceptSim = crossLangConceptScore(qConcepts, rConcepts);
+    const vecSim = rVec ? vectorCosine(qVec, rVec) : 0;
     const score = rVec
-      ? Math.max(vectorCosine(qVec, rVec) * 0.72 + lexSim * 0.18 + tagSim * 0.1, conceptSim * 0.85 + tagSim * 0.15)
+      ? Math.max(vecSim, lexSim * 0.8 + tagSim * 0.2, conceptSim * 0.85 + tagSim * 0.15)
       : Math.max(lexSim * 0.8 + tagSim * 0.2, conceptSim * 0.85 + tagSim * 0.15);
 
     if (isOwnSoloRoom(room, currentUserId)) {
@@ -300,11 +375,12 @@ export async function matchLiveRoomAsync(question, tags = [], rooms = [], thresh
     }
   }
 
-  const effThreshold = Math.max(threshold, 0.52);
+  // Pure neural vector threshold (0.72) ensures high precision while avoiding cross-topic false positives
+  const effThreshold = Math.max(threshold, 0.72);
   if (bestPeerRoom && bestPeerScore >= effThreshold) {
     return { room: bestPeerRoom, score: Number(bestPeerScore.toFixed(3)) };
   }
-  if (bestOwnRoom && bestOwnScore >= 0.88) {
+  if (bestOwnRoom && bestOwnScore >= 0.9) {
     return { room: bestOwnRoom, score: Number(bestOwnScore.toFixed(3)) };
   }
   return { room: null, score: Number(Math.max(bestPeerScore, bestOwnScore).toFixed(3)) };

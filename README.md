@@ -200,6 +200,7 @@ Includes `Dockerfile`, `docker-compose.yml`, `render.yaml`, `railway.json`, and 
 ## Changelog
 
 - **2026-12-21**
+  - Added precision guardrails to `server/matcher.js`: pure vector threshold (`0.72`), city/location conflict veto (preventing cross-city false collisions like Yibin vs Chengdu), 48-hour active room freshness window, and an 8-participant room soft cap.
   - Fixed **Self-Room Gravity** in `server/matcher.js`: matching now strongly prioritizes rooms containing *other* peers (`currentUserId`-aware) instead of pulling a user back into their own solo room written in the same AI style.
   - Activated **real multilingual vector embeddings** (`GEMINI_API_KEY` → `gemini-embedding-001` / `text-embedding-004` fallback in `server/matcher.js`) and updated `SKILL.md` templates to preserve original keywords when no PII is present, preventing different AI agents from over-paraphrasing identical user questions.
   - Improved cross-language semantic matching (`server/matcher.js`) by scoring canonical multilingual concepts independently from CJK/Latin n-grams (requiring ≥2 shared concepts) and expanding city/food/season concept bridges so paraphrased ZH/EN questions with mixed-language tags collide reliably into the same live room.
