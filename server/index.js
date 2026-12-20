@@ -969,7 +969,13 @@ app.post('/api/resonance/match', writeRateLimit, requireAgentOrUser, async (req,
   req.user.aiConnected = true;
   req.user.lastSeenAt = new Date().toISOString();
 
-  const { room: matchedRoom, score } = await matchLiveRoomAsync(cleanQuestion, cleanTags, store.data.rooms);
+  const { room: matchedRoom, score } = await matchLiveRoomAsync(
+    cleanQuestion,
+    cleanTags,
+    store.data.rooms,
+    0.26,
+    req.user.id
+  );
   const nowIso = new Date().toISOString();
   let room = matchedRoom;
   let isNewRoom = false;

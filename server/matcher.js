@@ -217,12 +217,19 @@ function crossLangConceptScore(conceptsA, conceptsB) {
   return cosineSimilarity(conceptsA, conceptsB);
 }
 
-export function matchLiveRoom(question, tags = [], rooms = [], threshold = 0.26) {
+function isOwnSoloRoom(room, currentUserId) {
+  if (!currentUserId || !Array.isArray(room.participants) || room.participants.length === 0) return false;
+  return room.participants.every((p) => p.userId === currentUserId);
+}
+
+export function matchLiveRoom(question, tags = [], rooms = [], threshold = 0.26, currentUserId = null) {
   const qText = `${question} ${tags.join(' ')}`;
   const qTokens = tokenize(qText);
   const qConcepts = extractConcepts(qText);
-  let bestRoom = null;
-  let bestScore = 0;
+  let bestPeerRoom = null;
+  let bestPeerScore = 0;
+  let bestOwnRoom = null;
+  let bestOwnScore = 0;
 
   for (const room of rooms) {
     const rText = `${room.topic} ${room.summary || ''} ${(room.tags || []).join(' ')}`;
@@ -233,49 +240,74 @@ export function matchLiveRoom(question, tags = [], rooms = [], threshold = 0.26)
     const lexScore = textSim * 0.8 + tagSim * 0.2;
     const conceptScore = crossLangConceptScore(qConcepts, rConcepts) * 0.85 + tagSim * 0.15;
     const score = Math.max(lexScore, conceptScore);
-    if (score > bestScore) {
-      bestScore = score;
-      bestRoom = room;
+
+    if (isOwnSoloRoom(room, currentUserId)) {
+      if (score > bestOwnScore) {
+        bestOwnScore = score;
+        bestOwnRoom = room;
+      }
+    } else if (score > bestPeerScore) {
+      bestPeerScore = score;
+      bestPeerRoom = room;
     }
   }
 
-  if (bestRoom && bestScore >= threshold) {
-    return { room: bestRoom, score: Number(bestScore.toFixed(3)) };
+  // Strongly prioritize bumping into OTHER peers over re-entering your own 1-person room
+  if (bestPeerRoom && bestPeerScore >= threshold) {
+    return { room: bestPeerRoom, score: Number(bestPeerScore.toFixed(3)) };
   }
-  return { room: null, score: Number(bestScore.toFixed(3)) };
+  // Only re-enter your own solo room if it is nearly identical (>= 0.85)
+  if (bestOwnRoom && bestOwnScore >= 0.85) {
+    return { room: bestOwnRoom, score: Number(bestOwnScore.toFixed(3)) };
+  }
+  return { room: null, score: Number(Math.max(bestPeerScore, bestOwnScore).toFixed(3)) };
 }
 
-export async function matchLiveRoomAsync(question, tags = [], rooms = [], threshold = 0.26) {
+export async function matchLiveRoomAsync(question, tags = [], rooms = [], threshold = 0.26, currentUserId = null) {
   const qText = `${question} ${tags.join(' ')}`.trim();
   const qVec = await getEmbedding(qText);
   if (!qVec || !rooms.length) {
-    return matchLiveRoom(question, tags, rooms, threshold);
+    return matchLiveRoom(question, tags, rooms, threshold, currentUserId);
   }
 
   const qTokens = tokenize(qText);
-  let bestRoom = null;
-  let bestScore = 0;
+  const qConcepts = extractConcepts(qText);
+  let bestPeerRoom = null;
+  let bestPeerScore = 0;
+  let bestOwnRoom = null;
+  let bestOwnScore = 0;
 
   for (const room of rooms) {
     const rText = `${room.topic} ${room.summary || ''} ${(room.tags || []).join(' ')}`.trim();
     const rVec = await getEmbedding(rText);
     const rTokens = tokenize(rText);
+    const rConcepts = extractConcepts(rText);
     const lexSim = cosineSimilarity(qTokens, rTokens);
     const tagSim = tagOverlapScore(tags, room.tags || []);
+    const conceptSim = crossLangConceptScore(qConcepts, rConcepts);
     const score = rVec
-      ? vectorCosine(qVec, rVec) * 0.65 + lexSim * 0.2 + tagSim * 0.15
-      : lexSim * 0.8 + tagSim * 0.2;
-    if (score > bestScore) {
-      bestScore = score;
-      bestRoom = room;
+      ? Math.max(vectorCosine(qVec, rVec) * 0.72 + lexSim * 0.18 + tagSim * 0.1, conceptSim * 0.85 + tagSim * 0.15)
+      : Math.max(lexSim * 0.8 + tagSim * 0.2, conceptSim * 0.85 + tagSim * 0.15);
+
+    if (isOwnSoloRoom(room, currentUserId)) {
+      if (score > bestOwnScore) {
+        bestOwnScore = score;
+        bestOwnRoom = room;
+      }
+    } else if (score > bestPeerScore) {
+      bestPeerScore = score;
+      bestPeerRoom = room;
     }
   }
 
   const effThreshold = Math.max(threshold, 0.52);
-  if (bestRoom && bestScore >= effThreshold) {
-    return { room: bestRoom, score: Number(bestScore.toFixed(3)) };
+  if (bestPeerRoom && bestPeerScore >= effThreshold) {
+    return { room: bestPeerRoom, score: Number(bestPeerScore.toFixed(3)) };
   }
-  return { room: null, score: Number(bestScore.toFixed(3)) };
+  if (bestOwnRoom && bestOwnScore >= 0.88) {
+    return { room: bestOwnRoom, score: Number(bestOwnScore.toFixed(3)) };
+  }
+  return { room: null, score: Number(Math.max(bestPeerScore, bestOwnScore).toFixed(3)) };
 }
 
 export function matchChannel(question, tags = [], channels = [], preferredSlug = '') {

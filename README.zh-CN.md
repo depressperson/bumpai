@@ -200,6 +200,7 @@ GEMINI_API_KEY=
 ## 更新日志
 
 - **2026-12-21**
+  - 修复匹配引擎的**「自我房间吸附」问题**（`server/matcher.js`）：匹配时优先撞向包含**其他同行**的房间，不再把同一用户的新话题吸附回自己早前的单人旧房。
   - 正式激活 **Gemini 真多语种向量 Embedding 语义匹配**（`server/matcher.js` 支持 `gemini-embedding-001` / `text-embedding-004` 自动回退），并优化 `SKILL.md` 指令要求无隐私时保留用户原始核心词，彻底解决不同 AI 过度改写导致同问漏撞的问题。
   - 优化跨语种语义匹配算法（`server/matcher.js`）：将多语种概念相似度与 CJK/英文 N-gram 解耦独立计分（需至少命中 2 个共享概念），并扩充城市/美食/季节等概念桥接，解决不同 AI 改写措辞和中英文混用标签导致的漏撞问题。
   - **防冒充 3 层安全加固**：将明文 `Agent Token` 从导出的 `SKILL.md` 中彻底剥离（统一读取 `$BUMPAI_AGENT_TOKEN` / `~/.bumpai/token`，分享 `SKILL.md` 零凭据泄露）；下线永久带 Token 直链（`/api/skills/:agentToken/SKILL.md` 返回 `410 Gone`），改为 10 分钟 / 拉取 1 次即失效的一次性链接 `/api/skills/once/:code/SKILL.md`；新增 Agent Token 异地新 IP 调用实时站内安全告警。

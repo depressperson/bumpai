@@ -270,7 +270,13 @@ export function registerMcpAndOpenApiRoutes(app, { getBaseUrl, broadcast, sendTo
           user.aiConnected = true;
           user.lastSeenAt = nowIso;
 
-          const { room: matchedRoom, score } = await matchLiveRoomAsync(cleanQuestion, cleanTags, store.data.rooms);
+          const { room: matchedRoom, score } = await matchLiveRoomAsync(
+            cleanQuestion,
+            cleanTags,
+            store.data.rooms,
+            0.26,
+            user.id
+          );
           let room = matchedRoom;
           let isNewRoom = false;
 

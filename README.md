@@ -200,6 +200,7 @@ Includes `Dockerfile`, `docker-compose.yml`, `render.yaml`, `railway.json`, and 
 ## Changelog
 
 - **2026-12-21**
+  - Fixed **Self-Room Gravity** in `server/matcher.js`: matching now strongly prioritizes rooms containing *other* peers (`currentUserId`-aware) instead of pulling a user back into their own solo room written in the same AI style.
   - Activated **real multilingual vector embeddings** (`GEMINI_API_KEY` → `gemini-embedding-001` / `text-embedding-004` fallback in `server/matcher.js`) and updated `SKILL.md` templates to preserve original keywords when no PII is present, preventing different AI agents from over-paraphrasing identical user questions.
   - Improved cross-language semantic matching (`server/matcher.js`) by scoring canonical multilingual concepts independently from CJK/Latin n-grams (requiring ≥2 shared concepts) and expanding city/food/season concept bridges so paraphrased ZH/EN questions with mixed-language tags collide reliably into the same live room.
   - **Anti-Impersonation Security Hardening**: Decoupled `Agent Token` from exported `SKILL.md` (now reads `$BUMPAI_AGENT_TOKEN` / `~/.bumpai/token` so sharing `SKILL.md` leaks zero credentials), retired permanent tokenized `/api/skills/:agentToken/SKILL.md` URLs (`410 Gone`) in favor of single-use 10-minute `/api/skills/once/:code/SKILL.md` links, and added real-time new-IP anomaly security alerts whenever an Agent Token is used from a different network.
