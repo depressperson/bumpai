@@ -1,34 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { Sparkles, UserPlus, LogIn, X, Mail, ShieldCheck, KeyRound, Github } from 'lucide-react';
+import { Sparkles, LogIn, X, Mail, ShieldCheck, KeyRound, Github, Zap } from 'lucide-react';
 import { api, setSessionToken } from '../api';
 import BumpLogo from './BumpLogo';
 import { useI18n } from '../i18n';
 
-export default function AuthModal({ initialMode = 'register', onSuccess, onClose }) {
+export default function AuthModal({ initialMode = 'otp', onSuccess, onClose }) {
   const { lang, t } = useI18n();
   const isZh = lang === 'zh';
-  const [mode, setMode] = useState(initialMode); // 'register' | 'login' | 'reset'
+  // Normalize legacy 'register' initialMode to 'otp' (1-step passwordless login/auto-register)
+  const [mode, setMode] = useState(initialMode === 'login' ? 'login' : 'otp'); // 'otp' | 'login' | 'reset'
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [aiName, setAiName] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const [emailVerifyRequired, setEmailVerifyRequired] = useState(true);
-  const [oauthProviders, setOauthProviders] = useState({ github: false, google: false, discord: false, x: false });
+  const [oauthProviders, setOauthProviders] = useState({
+    github: false,
+    google: false,
+    discord: false,
+    x: false,
+    gitee: false,
+  });
 
   useEffect(() => {
     api
       .getHealth()
       .then((h) => {
-        if (typeof h?.emailVerifyRequired === 'boolean') {
-          setEmailVerifyRequired(h.emailVerifyRequired);
-        }
         if (h?.oauthProviders) {
           setOauthProviders(h.oauthProviders);
         } else if (typeof h?.githubOAuthEnabled === 'boolean') {
@@ -39,7 +40,7 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
   }, []);
 
   useEffect(() => {
-    setMode(initialMode);
+    setMode(initialMode === 'login' ? 'login' : 'otp');
   }, [initialMode]);
 
   useEffect(() => {
@@ -60,8 +61,8 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
       const res =
         mode === 'reset'
           ? await api.sendResetCode(email.trim())
-          : await api.sendCode(email.trim());
-      setInfo(res.message || 'Verification code sent');
+          : await api.sendOtp(email.trim());
+      setInfo(res.message || (isZh ? '验证码已发送，请查收邮箱' : 'Verification code sent'));
       if (res.devCode) setCode(res.devCode);
       setCooldown(60);
     } catch (err) {
@@ -84,13 +85,14 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
         setUsername(email);
         setPassword('');
         setCode('');
-      } else {
-        const res =
-          mode === 'register'
-            ? await api.register({ username, email, code, password, displayName, aiName })
-            : await api.login({ username, password });
+      } else if (mode === 'otp') {
+        const res = await api.verifyOtp(email.trim(), code.trim());
         setSessionToken(res.sessionToken);
-        onSuccess(res.user, mode === 'register');
+        onSuccess(res.user, Boolean(res.isNew));
+      } else {
+        const res = await api.login({ username, password });
+        setSessionToken(res.sessionToken);
+        onSuccess(res.user, false);
       }
     } catch (err) {
       setError(err.message);
@@ -113,6 +115,9 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
     }
   }
 
+  const hasAnyOAuth =
+    oauthProviders.github || oauthProviders.google || oauthProviders.discord || oauthProviders.x || oauthProviders.gitee;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141210]/45 p-4">
       <div className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-[#E2DBD0] bg-[#FAF8F4] p-6 shadow-2xl">
@@ -133,67 +138,75 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
           </div>
         </div>
 
-        {mode !== 'reset' &&
-          (oauthProviders.github || oauthProviders.google || oauthProviders.discord || oauthProviders.x) && (
-            <div className="mb-4">
-              <div className="grid grid-cols-2 gap-2">
-                {oauthProviders.github && (
-                  <a
-                    href="/api/auth/github"
-                    className="flex items-center justify-center gap-1.5 rounded-xl bg-[#141210] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A2724]"
-                  >
-                    <Github className="h-4 w-4" /> GitHub
-                  </a>
-                )}
-                {oauthProviders.google && (
-                  <a
-                    href="/api/auth/google"
-                    className="flex items-center justify-center gap-1.5 rounded-xl border border-[#D4CBBF] bg-white py-2.5 text-xs font-semibold text-[#141210] shadow-xs transition hover:bg-[#EFEAE0]"
-                  >
-                    <span className="font-bold text-[#E5482E]">G</span> Google
-                  </a>
-                )}
-                {oauthProviders.discord && (
-                  <a
-                    href="/api/auth/discord"
-                    className="flex items-center justify-center gap-1.5 rounded-xl bg-[#5865F2] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:brightness-110"
-                  >
-                    Discord
-                  </a>
-                )}
-                {oauthProviders.x && (
-                  <a
-                    href="/api/auth/x"
-                    className="flex items-center justify-center gap-1.5 rounded-xl bg-[#0F1419] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#272C30]"
-                  >
-                    𝕏 / Twitter
-                  </a>
-                )}
-              </div>
-              <div className="my-3 flex items-center gap-2 text-[10px] text-[#8C8479]">
-                <div className="h-px flex-1 bg-[#E2DBD0]" />
-                <span>{isZh ? '或使用邮箱' : 'or with email'}</span>
-                <div className="h-px flex-1 bg-[#E2DBD0]" />
-              </div>
+        {mode !== 'reset' && hasAnyOAuth && (
+          <div className="mb-4">
+            <div className="grid grid-cols-2 gap-2">
+              {oauthProviders.github && (
+                <a
+                  href="/api/auth/github"
+                  className="flex items-center justify-center gap-1.5 rounded-xl bg-[#141210] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2A2724]"
+                >
+                  <Github className="h-4 w-4" /> GitHub
+                </a>
+              )}
+              {oauthProviders.gitee && (
+                <a
+                  href="/api/auth/gitee"
+                  className="flex items-center justify-center gap-1.5 rounded-xl bg-[#C71D23] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:brightness-110"
+                >
+                  <span className="font-bold">G</span> {isZh ? 'Gitee 码云' : 'Gitee'}
+                </a>
+              )}
+              {oauthProviders.google && (
+                <a
+                  href="/api/auth/google"
+                  className="flex items-center justify-center gap-1.5 rounded-xl border border-[#D4CBBF] bg-white py-2.5 text-xs font-semibold text-[#141210] shadow-xs transition hover:bg-[#EFEAE0]"
+                >
+                  <span className="font-bold text-[#E5482E]">G</span> Google
+                </a>
+              )}
+              {oauthProviders.x && (
+                <a
+                  href="/api/auth/x"
+                  className="flex items-center justify-center gap-1.5 rounded-xl bg-[#0F1419] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#272C30]"
+                >
+                  𝕏 / Twitter
+                </a>
+              )}
+              {oauthProviders.discord && (
+                <a
+                  href="/api/auth/discord"
+                  className="flex items-center justify-center gap-1.5 rounded-xl bg-[#5865F2] py-2.5 text-xs font-semibold text-white shadow-xs transition hover:brightness-110"
+                >
+                  Discord
+                </a>
+              )}
             </div>
-          )}
+            <div className="my-3 flex items-center gap-2 text-[10px] text-[#8C8479]">
+              <div className="h-px flex-1 bg-[#E2DBD0]" />
+              <span>{isZh ? '或使用邮箱免密登录' : 'or sign in with email'}</span>
+              <div className="h-px flex-1 bg-[#E2DBD0]" />
+            </div>
+          </div>
+        )}
 
         {mode !== 'reset' && (
           <div className="mb-5 grid grid-cols-2 rounded-2xl border border-[#E2DBD0] bg-[#EFEAE0]/70 p-1">
             <button
               type="button"
               onClick={() => {
-                setMode('register');
+                setMode('otp');
                 setError('');
                 setInfo('');
               }}
               className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition ${
-                mode === 'register'
+                mode === 'otp'
                   ? 'bg-white text-[#141210] shadow-xs'
                   : 'text-[#5C564E] hover:text-[#141210]'
               }`}
             >
-              <UserPlus className="h-3.5 w-3.5" /> {t.authTabRegister}
+              <Zap className="h-3.5 w-3.5 text-[#E5482E]" />
+              {isZh ? '邮箱免密登录 / 注册' : 'Email Code (1-Step)'}
             </button>
             <button
               type="button"
@@ -208,31 +221,32 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
                   : 'text-[#5C564E] hover:text-[#141210]'
               }`}
             >
-              <LogIn className="h-3.5 w-3.5" /> {t.authTabLogin}
+              <LogIn className="h-3.5 w-3.5" />
+              {isZh ? '密码登录' : 'Password Login'}
             </button>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
-          {mode !== 'reset' && (
+          {mode === 'login' && (
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#141210]">
-                {mode === 'register' ? t.authUsername : t.authUsernameOrEmail}
-              </label>
+              <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authUsernameOrEmail}</label>
               <input
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder={mode === 'register' ? t.authUsernamePh : t.authUsernameOrEmailPh}
+                placeholder={t.authUsernameOrEmailPh}
                 className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
               />
             </div>
           )}
 
-          {(mode === 'register' || mode === 'reset') && (
+          {(mode === 'otp' || mode === 'reset') && (
             <>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authEmail}</label>
+                <label className="mb-1 block text-xs font-semibold text-[#141210]">
+                  {isZh ? '邮箱（QQ / 163 / Gmail 均可）' : t.authEmail}
+                </label>
                 <div className="flex gap-2">
                   <div className="relative flex-1">
                     <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C8479]" />
@@ -241,91 +255,71 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@example.com"
+                      placeholder="name@qq.com"
                       className="w-full rounded-xl border border-[#D4CBBF] bg-white py-2.5 pl-9 pr-3 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
                     />
                   </div>
-                  {(mode === 'reset' || emailVerifyRequired) && (
-                    <button
-                      type="button"
-                      disabled={sendingCode || cooldown > 0}
-                      onClick={handleSendCode}
-                      className="shrink-0 rounded-xl border border-[#141210] bg-white px-3.5 py-2 text-xs font-semibold text-[#141210] transition hover:bg-[#141210] hover:text-white disabled:opacity-45"
-                    >
-                      {sendingCode ? t.authSending : cooldown > 0 ? t.authResend(cooldown) : t.authSendCode}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    disabled={sendingCode || cooldown > 0}
+                    onClick={handleSendCode}
+                    className="shrink-0 rounded-xl border border-[#141210] bg-white px-3.5 py-2 text-xs font-semibold text-[#141210] transition hover:bg-[#141210] hover:text-white disabled:opacity-45"
+                  >
+                    {sendingCode ? t.authSending : cooldown > 0 ? t.authResend(cooldown) : t.authSendCode}
+                  </button>
                 </div>
               </div>
 
-              {(mode === 'reset' || emailVerifyRequired) && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authCodeLabel}</label>
-                  <div className="relative">
-                    <ShieldCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C8479]" />
-                    <input
-                      required
-                      maxLength={6}
-                      value={code}
-                      onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder={t.authCodePh}
-                      className="font-mono-tech w-full rounded-xl border border-[#D4CBBF] bg-white py-2.5 pl-9 pr-3.5 text-sm tracking-widest text-[#141210] outline-none focus:border-[#E5482E]"
-                    />
-                  </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authCodeLabel}</label>
+                <div className="relative">
+                  <ShieldCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C8479]" />
+                  <input
+                    required
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder={t.authCodePh}
+                    className="font-mono-tech w-full rounded-xl border border-[#D4CBBF] bg-white py-2.5 pl-9 pr-3.5 text-sm tracking-widest text-[#141210] outline-none focus:border-[#E5482E]"
+                  />
                 </div>
-              )}
+                {mode === 'otp' && (
+                  <p className="mt-1 text-[11px] text-[#8C8479]">
+                    {isZh ? '无需设密码，未注册邮箱验证后将自动创建账号' : 'No password needed — new emails register automatically'}
+                  </p>
+                )}
+              </div>
             </>
           )}
 
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label className="block text-xs font-semibold text-[#141210]">
-                {mode === 'reset' ? (isZh ? '新密码' : 'New Password') : t.authPassword}
-              </label>
-              {mode === 'login' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('reset');
-                    setError('');
-                    setInfo('');
-                  }}
-                  className="text-[11px] font-medium text-[#E5482E] hover:underline"
-                >
-                  {isZh ? '忘记密码？' : 'Forgot password?'}
-                </button>
-              )}
-            </div>
-            <input
-              required
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t.authPasswordPh}
-              className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
-            />
-          </div>
-
-          {mode === 'register' && (
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authDisplayName}</label>
-                <input
-                  value={displayName}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder={t.authDisplayNamePh}
-                  className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
-                />
+          {(mode === 'login' || mode === 'reset') && (
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label className="block text-xs font-semibold text-[#141210]">
+                  {mode === 'reset' ? (isZh ? '新密码' : 'New Password') : t.authPassword}
+                </label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('reset');
+                      setError('');
+                      setInfo('');
+                    }}
+                    className="text-[11px] font-medium text-[#E5482E] hover:underline"
+                  >
+                    {isZh ? '忘记密码？' : 'Forgot password?'}
+                  </button>
+                )}
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-[#141210]">{t.authAiName}</label>
-                <input
-                  value={aiName}
-                  onChange={(e) => setAiName(e.target.value)}
-                  placeholder={t.authAiNamePh}
-                  className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
-                />
-              </div>
+              <input
+                required
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={t.authPasswordPh}
+                className="w-full rounded-xl border border-[#D4CBBF] bg-white px-3.5 py-2.5 text-sm text-[#141210] outline-none focus:border-[#E5482E]"
+              />
             </div>
           )}
 
@@ -353,8 +347,10 @@ export default function AuthModal({ initialMode = 'register', onSuccess, onClose
               ? isZh
                 ? '确认重置密码'
                 : 'Reset Password'
-              : mode === 'register'
-              ? t.authSubmitRegister
+              : mode === 'otp'
+              ? isZh
+                ? '验证码一键登录 / 注册'
+                : 'Continue with Email Code'
               : t.authSubmitLogin}
           </button>
         </form>

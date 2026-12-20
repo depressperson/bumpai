@@ -56,7 +56,7 @@ app.use((_req, res, next) => {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://avatars.githubusercontent.com https://lh3.googleusercontent.com https://cdn.discordapp.com https://pbs.twimg.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://avatars.githubusercontent.com https://lh3.googleusercontent.com https://cdn.discordapp.com https://pbs.twimg.com https://foruda.gitee.com https://gitee.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
   );
   next();
 });
@@ -374,6 +374,132 @@ app.post('/api/auth/send-code', codeRateLimit, async (req, res) => {
       ? '验证码已发送到你的邮箱（10 分钟内有效），请注意查收'
       : `本地开发模式（未配置 SMTP），验证码为：${code}`,
     ...(isSmtpConfigured() ? {} : { devCode: code }),
+  });
+});
+
+// --- Email OTP Passwordless 1-Step Login / Auto-Register ---
+app.post('/api/auth/otp/send', codeRateLimit, async (req, res) => {
+  const check = validateEmailAddress(req.body?.email);
+  if (!check.ok) return res.status(400).json({ error: check.error });
+  const email = check.email;
+
+  if (!store.data.otpCodes) store.data.otpCodes = {};
+  const existing = store.data.otpCodes[email];
+  const now = Date.now();
+  if (existing && now - existing.sentAt < 60 * 1000) {
+    const wait = Math.ceil((60 * 1000 - (now - existing.sentAt)) / 1000);
+    return res.status(429).json({ error: `发送太频繁，请 ${wait} 秒后再试` });
+  }
+
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  if (isSmtpConfigured()) {
+    try {
+      await sendVerificationCodeEmail(email, code);
+    } catch (err) {
+      return res.status(500).json({ error: err.message || '验证码邮件发送失败，请稍后重试' });
+    }
+  } else if (process.env.NODE_ENV === 'production') {
+    return res.status(500).json({ error: '邮件发信服务尚未配置，请联系站长' });
+  }
+
+  store.data.otpCodes[email] = {
+    code,
+    sentAt: now,
+    expiresAt: now + 10 * 60 * 1000,
+    used: false,
+    attempts: 0,
+  };
+  store.save();
+
+  res.json({
+    ok: true,
+    message: isSmtpConfigured()
+      ? '验证码已发送（10 分钟内有效），新邮箱将自动注册'
+      : `本地开发模式，验证码为：${code}`,
+    ...(isSmtpConfigured() ? {} : { devCode: code }),
+  });
+});
+
+app.post('/api/auth/otp/verify', authRateLimit, (req, res) => {
+  const check = validateEmailAddress(req.body?.email);
+  if (!check.ok) return res.status(400).json({ error: check.error });
+  const email = check.email;
+  const cleanCode = String(req.body?.code || '').trim();
+  if (!/^\d{6}$/.test(cleanCode)) {
+    return res.status(400).json({ error: '请输入 6 位邮箱验证码' });
+  }
+
+  const record = store.data.otpCodes?.[email];
+  if (!record || record.used) {
+    return res.status(400).json({ error: '请先获取有效的邮箱验证码' });
+  }
+  if (Date.now() > record.expiresAt) {
+    return res.status(400).json({ error: '验证码已过期，请重新发送' });
+  }
+  if ((record.attempts || 0) >= 5) {
+    record.used = true;
+    store.save();
+    return res.status(429).json({ error: '验证码错误次数过多，请重新发送' });
+  }
+  if (record.code !== cleanCode) {
+    record.attempts = (record.attempts || 0) + 1;
+    store.save();
+    return res.status(400).json({ error: '验证码错误，请重新核对' });
+  }
+  record.used = true;
+
+  let user = store.data.users.find((u) => u.email && u.email.toLowerCase() === email);
+  let isNew = false;
+  const nowIso = new Date().toISOString();
+
+  if (!user) {
+    isNew = true;
+    const localPart = email.split('@')[0] || 'builder';
+    const baseHandle =
+      localPart
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, '')
+        .slice(0, 18) || 'builder';
+    let uname = baseHandle;
+    let suffix = 1;
+    while (store.data.users.some((u) => u.username.toLowerCase() === uname)) {
+      uname = `${baseHandle}_${suffix++}`;
+    }
+    const colors = ['#06b6d4', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#3b82f6'];
+    const adminEmail = (process.env.ADMIN_EMAIL || process.env.SMTP_USER || '').toLowerCase();
+    user = {
+      id: createId('usr'),
+      username: uname,
+      email,
+      emailVerified: true,
+      displayName: uname,
+      passwordHash: hashPassword(createToken('otppw')),
+      avatarColor: colors[store.data.users.length % colors.length],
+      aiName: `${uname}'s AI`,
+      aiBio: 'Exploring BumpAI with my AI agent',
+      agentToken: createToken('rsk'),
+      aiConnected: false,
+      aiClientName: null,
+      aiModel: 'auto',
+      emailNotify: true,
+      role: adminEmail && email === adminEmail ? 'admin' : 'user',
+      lastSeenAt: nowIso,
+      createdAt: nowIso,
+    };
+    store.data.users.push(user);
+  } else {
+    user.emailVerified = true;
+    user.lastSeenAt = nowIso;
+  }
+
+  const sessionToken = createToken('sess');
+  store.data.sessions[sessionToken] = user.id;
+  store.save();
+
+  res.json({
+    sessionToken,
+    user: store.sanitizeUser(user),
+    isNew,
   });
 });
 

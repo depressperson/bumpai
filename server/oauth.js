@@ -25,6 +25,7 @@ export function getOAuthProvidersStatus() {
     google: Boolean((process.env.GOOGLE_CLIENT_ID || '').trim() && (process.env.GOOGLE_CLIENT_SECRET || '').trim()),
     discord: Boolean((process.env.DISCORD_CLIENT_ID || '').trim() && (process.env.DISCORD_CLIENT_SECRET || '').trim()),
     x: Boolean((process.env.X_CLIENT_ID || '').trim() && (process.env.X_CLIENT_SECRET || '').trim()),
+    gitee: Boolean((process.env.GITEE_CLIENT_ID || '').trim() && (process.env.GITEE_CLIENT_SECRET || '').trim()),
   };
 }
 
@@ -389,6 +390,88 @@ export function registerOAuthRoutes(app, getBaseUrl) {
       res.redirect(`/?oauth_session=${encodeURIComponent(sessionToken)}&is_new=${isNew ? '1' : '0'}`);
     } catch (err) {
       console.error('[X OAuth]', err.message);
+      res.redirect('/?oauth_error=exchange_failed');
+    }
+  });
+
+  // --- 5. Gitee (码云) OAuth 2.0 ---
+  app.get('/api/auth/gitee', (req, res) => {
+    if (!getOAuthProvidersStatus().gitee) {
+      return res.status(503).json({ error: 'Gitee OAuth not configured' });
+    }
+    pruneStates();
+    const state = createToken('gts');
+    oauthStates.set(state, { provider: 'gitee', createdAt: Date.now() });
+    const params = new URLSearchParams({
+      client_id: process.env.GITEE_CLIENT_ID.trim(),
+      redirect_uri: `${getBaseUrl(req)}/api/auth/gitee/callback`,
+      response_type: 'code',
+      scope: 'user_info emails',
+      state,
+    });
+    res.redirect(`https://gitee.com/oauth/authorize?${params.toString()}`);
+  });
+
+  app.get('/api/auth/gitee/callback', async (req, res) => {
+    const code = String(req.query.code || '');
+    const state = String(req.query.state || '');
+    const entry = oauthStates.get(state);
+    if (!getOAuthProvidersStatus().gitee || !code || !entry || entry.provider !== 'gitee') {
+      return res.redirect('/?oauth_error=invalid_state');
+    }
+    oauthStates.delete(state);
+    try {
+      const tokenRes = await fetch('https://gitee.com/oauth/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          code,
+          client_id: process.env.GITEE_CLIENT_ID.trim(),
+          redirect_uri: `${getBaseUrl(req)}/api/auth/gitee/callback`,
+          client_secret: process.env.GITEE_CLIENT_SECRET.trim(),
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      const tokenData = await tokenRes.json();
+      if (!tokenData?.access_token) return res.redirect('/?oauth_error=token_failed');
+
+      const userRes = await fetch(
+        `https://gitee.com/api/v5/user?access_token=${encodeURIComponent(tokenData.access_token)}`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      if (!userRes.ok) return res.redirect('/?oauth_error=profile_failed');
+      const gt = await userRes.json();
+      if (!gt?.id) return res.redirect('/?oauth_error=profile_failed');
+
+      let email = String(gt.email || '').trim().toLowerCase();
+      if (!email) {
+        const er = await fetch(
+          `https://gitee.com/api/v5/emails?access_token=${encodeURIComponent(tokenData.access_token)}`,
+          { signal: AbortSignal.timeout(6000) }
+        );
+        if (er.ok) {
+          const list = await er.json();
+          const confirmed = Array.isArray(list)
+            ? list.find((e) => Array.isArray(e.scope) && e.scope.includes('primary')) || list[0]
+            : null;
+          if (confirmed?.email) email = String(confirmed.email).trim().toLowerCase();
+        }
+      }
+
+      const { sessionToken, isNew } = findOrCreateOAuthUser({
+        provider: 'gitee',
+        providerId: gt.id,
+        email,
+        preferredHandle: gt.login,
+        displayName: gt.name || gt.login,
+        avatarUrl: gt.avatar_url || '',
+        bio: gt.bio || '',
+        websiteUrl: gt.blog || gt.html_url || '',
+      });
+      res.redirect(`/?oauth_session=${encodeURIComponent(sessionToken)}&is_new=${isNew ? '1' : '0'}`);
+    } catch (err) {
+      console.error('[Gitee OAuth]', err.message);
       res.redirect('/?oauth_error=exchange_failed');
     }
   });
