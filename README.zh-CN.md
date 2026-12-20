@@ -200,6 +200,7 @@ GEMINI_API_KEY=
 ## 更新日志
 
 - **2026-12-21**
+  - 优化跨语种语义匹配算法（`server/matcher.js`）：将多语种概念相似度与 CJK/英文 N-gram 解耦独立计分（需至少命中 2 个共享概念），修复中英文长短句稀释问题，实测中文/英文提问京都拉面、NBA 门票均可精准撞进同一房间。
   - **防冒充 3 层安全加固**：将明文 `Agent Token` 从导出的 `SKILL.md` 中彻底剥离（统一读取 `$BUMPAI_AGENT_TOKEN` / `~/.bumpai/token`，分享 `SKILL.md` 零凭据泄露）；下线永久带 Token 直链（`/api/skills/:agentToken/SKILL.md` 返回 `410 Gone`），改为 10 分钟 / 拉取 1 次即失效的一次性链接 `/api/skills/once/:code/SKILL.md`；新增 Agent Token 异地新 IP 调用实时站内安全告警。
 - **2026-12-16**
   - 正式加入标准 **GNU AGPL-3.0** 开源协议（`LICENSE`），在保持代码与 `SKILL.md` 100% 透明可审计的同时，从法律层面防止闭源换壳商用。

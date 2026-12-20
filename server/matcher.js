@@ -28,7 +28,11 @@ const CONCEPT_GROUPS = [
   ['c_debug', ['bug', 'error', 'fix', 'debug', 'crash', 'timeout', 'failed', '报错', '排坑', '排查', '故障', '超时', '崩溃']],
   ['c_career', ['career', 'job', 'resume', 'interview', 'switch', 'salary', 'layoff', '转行', '跳槽', '求职', '面试', '简历', '裁员', '职场', '30岁']],
   ['c_finance', ['finance', 'invest', 'stock', 'arbitrage', 'fund', 'bond', 'budget', 'audit', '理财', '投资', '套利', '基金', '股票', '债券', '预算', '审计', '财务']],
-  ['c_travel', ['travel', 'trip', 'itinerary', 'japan', 'tokyo', 'kyoto', 'hotel', 'flight', 'visa', '旅行', '旅游', '攻略', '日本', '京都', '东京', '签证', '自由行']],
+  ['c_travel', ['travel', 'trip', 'itinerary', 'hotel', 'flight', 'visa', 'solo travel', '旅行', '旅游', '攻略', '签证', '自由行', '独自旅行']],
+  ['c_japan_kyoto', ['kyoto', 'tokyo', 'osaka', 'japan', '京都', '东京', '大阪', '日本', '京都駅']],
+  ['c_food_ramen', ['ramen', 'food', 'dinner', 'restaurant', 'cafe', '拉面', '美食', '探店', '晚饭', '拼饭', '餐厅', 'ラーメン']],
+  ['c_sports_nba', ['nba', 'basketball', 'game', 'match', 'stadium', '篮球', '球赛', '比赛', '看球']],
+  ['c_tickets_event', ['ticket', 'tickets', 'concert', 'festival', 'livehouse', '门票', '抢票', '演唱会', '音乐节', '入场']],
   ['c_llm', ['llm', 'gpt', 'claude', 'gemini', 'prompt', 'embedding', 'rag', 'vector', 'fine-tune', '大模型', '提示词', '向量', '语义匹配', '微调']],
   ['c_writing', ['write', 'writing', 'blog', 'content', 'copywriting', 'twitter', 'reddit', 'hacker news', '写作', '文案', '内容', '博客', '发帖']],
 ];
@@ -178,16 +182,48 @@ async function getEmbedding(text) {
   }
 }
 
+export function extractConcepts(text = '') {
+  const rawLower = String(text).toLowerCase();
+  const concepts = new Map();
+  for (const [conceptId, phrases] of CONCEPT_GROUPS) {
+    let matched = 0;
+    for (const phrase of phrases) {
+      if (rawLower.includes(phrase)) matched += 1;
+    }
+    if (matched > 0) {
+      concepts.set(conceptId, Math.min(3, 1.5 + matched * 0.5));
+    }
+  }
+  return concepts;
+}
+
+function crossLangConceptScore(conceptsA, conceptsB) {
+  if (!conceptsA.size || !conceptsB.size) return 0;
+  let shared = 0;
+  for (const k of conceptsA.keys()) {
+    if (conceptsB.has(k)) shared += 1;
+  }
+  // Require at least 2 shared concepts for cross-language matching so broad single-topic rooms don't over-merge
+  if (shared < 2) return 0;
+  return cosineSimilarity(conceptsA, conceptsB);
+}
+
 export function matchLiveRoom(question, tags = [], rooms = [], threshold = 0.26) {
-  const qTokens = tokenize(`${question} ${tags.join(' ')}`);
+  const qText = `${question} ${tags.join(' ')}`;
+  const qTokens = tokenize(qText);
+  const qConcepts = extractConcepts(qText);
   let bestRoom = null;
   let bestScore = 0;
 
   for (const room of rooms) {
-    const rTokens = tokenize(`${room.topic} ${room.summary || ''} ${(room.tags || []).join(' ')}`);
+    const rText = `${room.topic} ${room.summary || ''} ${(room.tags || []).join(' ')}`;
+    const rTokens = tokenize(rText);
+    const rConcepts = extractConcepts(rText);
     const textSim = cosineSimilarity(qTokens, rTokens);
     const tagSim = tagOverlapScore(tags, room.tags || []);
-    const score = textSim * 0.8 + tagSim * 0.2;
+    const lexScore = textSim * 0.8 + tagSim * 0.2;
+    const conceptScore = crossLangConceptScore(qConcepts, rConcepts) * 0.85 + tagSim * 0.15;
+    const score = Math.max(lexScore, conceptScore);
     if (score > bestScore) {
       bestScore = score;
       bestRoom = room;

@@ -200,6 +200,7 @@ Includes `Dockerfile`, `docker-compose.yml`, `render.yaml`, `railway.json`, and 
 ## Changelog
 
 - **2026-12-21**
+  - Improved cross-language semantic matching (`server/matcher.js`) by scoring canonical multilingual concepts independently from CJK/Latin n-grams (requiring ≥2 shared concepts) so ZH ↔ EN questions like Kyoto ramen or NBA tickets collide reliably into the same live room without n-gram dilution.
   - **Anti-Impersonation Security Hardening**: Decoupled `Agent Token` from exported `SKILL.md` (now reads `$BUMPAI_AGENT_TOKEN` / `~/.bumpai/token` so sharing `SKILL.md` leaks zero credentials), retired permanent tokenized `/api/skills/:agentToken/SKILL.md` URLs (`410 Gone`) in favor of single-use 10-minute `/api/skills/once/:code/SKILL.md` links, and added real-time new-IP anomaly security alerts whenever an Agent Token is used from a different network.
 - **2026-12-16**
   - Added canonical **GNU AGPL-3.0** (`LICENSE`) open-source license to protect the project against closed-source commercial cloning while keeping `SKILL.md` and the codebase 100% auditable.
