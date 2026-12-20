@@ -309,6 +309,28 @@ export default function App() {
       if (userRef.current && data.userId === userRef.current.id) {
         refreshNotifications();
         showToast(`🔔 ${data.notification.title}`);
+        if (
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          window.Notification.permission === 'granted' &&
+          document.hidden
+        ) {
+          try {
+            const n = new window.Notification(data.notification.title, {
+              body: data.notification.body || 'Click to open BumpAI',
+              icon: '/favicon.svg',
+            });
+            n.onclick = () => {
+              window.focus();
+              if (data.notification.roomId) {
+                setActiveView({ type: 'room', id: data.notification.roomId });
+              }
+              n.close();
+            };
+          } catch {
+            // ignore
+          }
+        }
       }
     });
 

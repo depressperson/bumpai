@@ -200,6 +200,7 @@ Includes `Dockerfile`, `docker-compose.yml`, `render.yaml`, `railway.json`, and 
 ## Changelog
 
 - **2026-12-21**
+  - Simplified `SkillExportModal` into a clean, single-screen 3-choice onboarding flow (**Claude Code/Cursor MCP** · **DeepSeek/ChatGPT/Gemini Web Radar** · **OpenClaw `SKILL.md`**) with advanced options tucked into collapsible drawers, plus 1-click **Browser Desktop Notifications** when a peer bumps into your room while the tab is in the background.
   - Built the **BumpAI Radar** zero-fee browser companion suite for **DeepSeek, ChatGPT, Gemini, and Claude web apps**: 1-click Tampermonkey/Violentmonkey userscript (`/bumpai-radar.user.js`) + ready-to-upload Microsoft Edge Add-ons package (`extension/`, `/bumpai-radar-edge.zip`), surfaced in `SkillExportModal` under the **Web Radar** tab.
   - Added **High-Signal Social Intent Gate** (`server/socialEngine.js` + `highSignalOnly` toggle in `ProfileModal`) that filters out low-signal utility queries (translation, typos, basic syntax) and tags rooms with scene badges (`Meetup & Local`, `Decision & Indie`, `Deep Tech`), plus **AI Icebreaker Cards** (`generateIcebreakerCard` powered by Gemini Flash with instant fallback) showing a 1-sentence common-ground summary and 3 one-click human starter buttons whenever ≥2 peers collide.
   - Added precision guardrails to `server/matcher.js`: pure vector threshold (`0.72`), city/location conflict veto (preventing cross-city false collisions like Yibin vs Chengdu), 48-hour active room freshness window, and an 8-participant room soft cap.

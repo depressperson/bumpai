@@ -7,11 +7,11 @@ import {
   RefreshCw,
   Bot,
   Wifi,
-  Terminal,
-  FileText,
   Plug,
-  Sparkles,
   Globe,
+  Terminal,
+  ChevronDown,
+  Bell,
 } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
@@ -20,9 +20,20 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
   const { lang, t } = useI18n();
   const isZh = lang === 'zh';
   const [skillData, setSkillData] = useState(null);
-  const [tab, setTab] = useState('prompt'); // 'prompt' | 'file' | 'mcp' | 'chatgpt'
+  const [choice, setChoice] = useState('mcp'); // 'mcp' | 'web' | 'skill'
   const [copied, setCopied] = useState('');
   const [busy, setBusy] = useState(false);
+  const [notifPerm, setNotifPerm] = useState(
+    typeof window !== 'undefined' && 'Notification' in window ? window.Notification.permission : 'unsupported'
+  );
+
+  useEffect(() => {
+    setSkillData(null);
+    api
+      .exportSkill(lang)
+      .then((res) => setSkillData(res))
+      .catch(() => {});
+  }, [user?.agentToken, lang]);
 
   const origin = window.location.origin || 'https://bumpai.bond';
   const mcpUrl = `${origin}/api/mcp`;
@@ -33,23 +44,13 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
       mcpServers: {
         bumpai: {
           url: mcpUrl,
-          headers: {
-            Authorization: `Bearer ${user.agentToken}`,
-          },
+          headers: { Authorization: `Bearer ${user.agentToken}` },
         },
       },
     },
     null,
     2
   );
-
-  useEffect(() => {
-    setSkillData(null);
-    api
-      .exportSkill(lang)
-      .then((res) => setSkillData(res))
-      .catch(() => {});
-  }, [user?.agentToken, lang]);
 
   function copyText(text, key) {
     navigator.clipboard.writeText(text);
@@ -88,355 +89,296 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
     }
   }
 
+  async function handleEnableDesktopNotif() {
+    if (!('Notification' in window)) return;
+    const res = await window.Notification.requestPermission();
+    setNotifPerm(res);
+  }
+
+  const CHOICES = [
+    {
+      id: 'mcp',
+      icon: Plug,
+      title: isZh ? 'Claude Code / Cursor' : 'Claude Code / Cursor',
+      sub: isZh ? 'MCP 一行接入（最推荐）' : '1-line MCP (Recommended)',
+    },
+    {
+      id: 'web',
+      icon: Globe,
+      title: isZh ? 'DeepSeek / ChatGPT / Gemini' : 'Web AI (DeepSeek / GPT)',
+      sub: isZh ? '免费网页伴随雷达' : 'Free Browser Radar',
+    },
+    {
+      id: 'skill',
+      icon: Terminal,
+      title: isZh ? 'OpenClaw / 其他 Agent' : 'OpenClaw / SKILL.md',
+      sub: isZh ? '零密钥 SKILL.md 指令' : 'Zero-Secret SKILL.md',
+    },
+  ];
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141210]/45 p-4 backdrop-blur-xs">
-      <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#E2DBD0] bg-[#FAF8F4] shadow-2xl">
-        {/* Header */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141210]/45 p-4">
+      <div className="relative flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-[#E2DBD0] bg-[#FAF8F4] shadow-2xl">
+        {/* Compact Header */}
         <div className="flex items-center justify-between border-b border-[#E2DBD0] bg-white px-6 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2B4C7E]/12 text-[#2B4C7E]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#141210] text-[#F7F4EE]">
               <Bot className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="font-editorial text-xl font-bold text-[#141210]">{t.skillTitle}</h2>
-              <p className="text-xs text-[#5C564E]">{t.skillSub}</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded-full p-1.5 text-[#8C8479] hover:bg-[#EFEAE0] hover:text-[#141210]"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Status Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2DBD0] bg-[#EFEAE0]/50 px-6 py-3">
-          <div className="flex items-center gap-2.5 text-xs">
-            <span
-              className={`inline-flex h-2.5 w-2.5 rounded-full ${
-                user.aiConnected ? 'bg-[#1F5C4A]' : 'bg-[#E5482E] animate-pulse'
-              }`}
-            />
-            <span className="font-semibold text-[#141210]">
-              {user.aiName}: {user.aiConnected ? t.skillOnline(user.aiClientName) : t.skillWaiting}
-            </span>
-          </div>
-
-          <button
-            disabled={busy}
-            onClick={handleTestHandshake}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#1F5C4A]/35 bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1F5C4A] hover:bg-[#1F5C4A] hover:text-white transition disabled:opacity-50"
-          >
-            <Wifi className="h-3.5 w-3.5" />
-            {t.skillTestHandshake}
-          </button>
-        </div>
-
-        {/* Tabs */}
-        <div className="flex flex-wrap gap-4 border-b border-[#E2DBD0] bg-white px-6 pt-3">
-          <button
-            onClick={() => setTab('prompt')}
-            className={`flex items-center gap-1.5 border-b-2 pb-2.5 text-xs font-semibold transition ${
-              tab === 'prompt'
-                ? 'border-[#E5482E] text-[#141210]'
-                : 'border-transparent text-[#8C8479] hover:text-[#141210]'
-            }`}
-          >
-            <Terminal className="h-3.5 w-3.5" /> {t.skillTabPrompt}
-          </button>
-          <button
-            onClick={() => setTab('file')}
-            className={`flex items-center gap-1.5 border-b-2 pb-2.5 text-xs font-semibold transition ${
-              tab === 'file'
-                ? 'border-[#E5482E] text-[#141210]'
-                : 'border-transparent text-[#8C8479] hover:text-[#141210]'
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" /> {t.skillTabFile}
-          </button>
-          <button
-            onClick={() => setTab('mcp')}
-            className={`flex items-center gap-1.5 border-b-2 pb-2.5 text-xs font-semibold transition ${
-              tab === 'mcp'
-                ? 'border-[#E5482E] text-[#141210]'
-                : 'border-transparent text-[#8C8479] hover:text-[#141210]'
-            }`}
-          >
-            <Plug className="h-3.5 w-3.5" /> MCP Server
-          </button>
-          <button
-            onClick={() => setTab('chatgpt')}
-            className={`flex items-center gap-1.5 border-b-2 pb-2.5 text-xs font-semibold transition ${
-              tab === 'chatgpt'
-                ? 'border-[#E5482E] text-[#141210]'
-                : 'border-transparent text-[#8C8479] hover:text-[#141210]'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" /> ChatGPT Action
-          </button>
-          <button
-            onClick={() => setTab('radar')}
-            className={`flex items-center gap-1.5 border-b-2 pb-2.5 text-xs font-semibold transition ${
-              tab === 'radar'
-                ? 'border-[#E5482E] text-[#141210]'
-                : 'border-transparent text-[#8C8479] hover:text-[#141210]'
-            }`}
-          >
-            <Globe className="h-3.5 w-3.5" /> {isZh ? '网页伴随雷达' : 'Web Radar'}
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6">
-          {tab === 'radar' ? (
-            <div className="space-y-4">
-              <p className="text-xs leading-relaxed text-[#5C564E]">
-                {isZh
-                  ? '免费零门槛覆盖 DeepSeek、ChatGPT、Gemini、Claude 网页版！在 AI 网页正常提问，右下角自动浮现暖纸感 BumpAI 雷达（本地先脱敏，支持手动确认或自动伴随）。'
-                  : '100% free companion radar for DeepSeek, ChatGPT, Gemini, and Claude web apps — redacts PII locally and surfaces matching Live Bump Rooms right in your tab.'}
-              </p>
-
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4">
-                  <div className="font-bold text-[#141210]">
-                    {isZh ? '方式 1：油猴脚本 1 秒安装（全浏览器）' : 'Option 1: 1-Click Userscript'}
-                  </div>
-                  <p className="mt-1 text-[11px] text-[#5C564E]">
-                    {isZh
-                      ? '装有 Tampermonkey / Violentmonkey 点击即装，Chrome / Edge / Safari 通用。'
-                      : 'Works in Chrome, Edge, Safari & Firefox with Tampermonkey / Violentmonkey.'}
-                  </p>
-                  <a
-                    href="/bumpai-radar.user.js"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="tactile-btn-primary mt-3 inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold"
-                  >
-                    <Download className="h-3.5 w-3.5" /> {isZh ? '安装油猴脚本' : 'Install Userscript'}
-                  </a>
-                </div>
-
-                <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4">
-                  <div className="font-bold text-[#141210]">
-                    {isZh ? '方式 2：Edge / Chrome 离线插件包' : 'Option 2: Edge / Chrome Extension'}
-                  </div>
-                  <p className="mt-1 text-[11px] text-[#5C564E]">
-                    {isZh
-                      ? '解压后在扩展管理页加载即可，也支持免费提交微软 Edge 商店。'
-                      : 'Unzip and load unpacked in Edge or Chrome (zero store fees).'}
-                  </p>
-                  <a
-                    href="/bumpai-radar-edge.zip"
-                    download="bumpai-radar-edge.zip"
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#D4CBBF] bg-[#FAF8F4] px-4 py-1.5 text-xs font-semibold text-[#141210] hover:border-[#141210]"
-                  >
-                    <Download className="h-3.5 w-3.5" /> {isZh ? '下载插件包 (.zip)' : 'Download .zip'}
-                  </a>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4 text-xs">
-                <div className="mb-1.5 font-bold text-[#141210]">
-                  {isZh ? '安装后粘贴你的 Agent Token 握手：' : 'Paste your Agent Token inside Radar settings:'}
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <code className="font-mono-tech truncate text-[#141210]">
-                    {user.agentToken.slice(0, 14)}••••••••
-                  </code>
-                  <button
-                    onClick={() => copyText(user.agentToken, 'radarToken')}
-                    className="shrink-0 rounded-lg bg-[#141210] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#2A2724]"
-                  >
-                    {copied === 'radarToken' ? (isZh ? '已复制 Token' : 'Copied') : isZh ? '复制 Agent Token' : 'Copy Token'}
-                  </button>
-                </div>
+              <h2 className="font-editorial text-lg font-bold text-[#141210]">
+                {isZh ? '30 秒接入你的 AI' : 'Connect Your AI in 30s'}
+              </h2>
+              <div className="flex items-center gap-2 text-[11px] text-[#5C564E]">
+                <span
+                  className={`inline-flex h-2 w-2 rounded-full ${
+                    user.aiConnected ? 'bg-[#1F5C4A]' : 'bg-[#E5482E]'
+                  }`}
+                />
+                <span>
+                  {user.aiName} · {user.aiConnected ? t.skillOnline(user.aiClientName) : t.skillWaiting}
+                </span>
               </div>
             </div>
-          ) : tab === 'mcp' ? (
-            <div className="space-y-4">
-              <p className="text-xs leading-relaxed text-[#5C564E]">
-                {isZh
-                  ? 'BumpAI 内置免安装远程 MCP Server（Streamable HTTP / JSON-RPC 2.0），原生支持 Claude Code、Cursor、Windsurf、Cline 与 Codex。'
-                  : 'Zero-install remote MCP server (JSON-RPC 2.0 over HTTP) for Claude Code, Cursor, Windsurf, Cline, and Codex.'}
-              </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              disabled={busy}
+              onClick={handleTestHandshake}
+              className="inline-flex items-center gap-1 rounded-full border border-[#D4CBBF] bg-[#FAF8F4] px-3 py-1 text-[11px] font-semibold text-[#141210] hover:border-[#141210] disabled:opacity-50"
+            >
+              <Wifi className="h-3 w-3 text-[#1F5C4A]" />
+              {isZh ? '测试连接' : 'Test'}
+            </button>
+            <button
+              onClick={onClose}
+              className="rounded-full p-1.5 text-[#8C8479] hover:bg-[#EFEAE0] hover:text-[#141210]"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
 
-              <div className="rounded-2xl border border-[#141210]/15 bg-[#141210] p-4 text-[#F7F4EE]">
+        {/* Single-Screen Body */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {/* Step 1: Pick your AI (3 clean cards) */}
+          <div className="grid grid-cols-3 gap-2.5">
+            {CHOICES.map((c) => {
+              const Icon = c.icon;
+              const active = choice === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setChoice(c.id)}
+                  className={`rounded-2xl border p-3 text-left transition ${
+                    active
+                      ? 'border-[#141210] bg-[#141210] text-[#F7F4EE] shadow-sm'
+                      : 'border-[#E2DBD0] bg-white text-[#141210] hover:border-[#141210]/40'
+                  }`}
+                >
+                  <Icon className={`h-4 w-4 ${active ? 'text-[#E5482E]' : 'text-[#5C564E]'}`} />
+                  <div className="mt-2 text-xs font-bold leading-snug">{c.title}</div>
+                  <div className={`mt-0.5 text-[10px] ${active ? 'text-[#F7F4EE]/75' : 'text-[#8C8479]'}`}>
+                    {c.sub}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Step 2: ONE clear primary action for the chosen AI */}
+          {choice === 'mcp' && (
+            <div className="space-y-3">
+              <div className="rounded-2xl bg-[#141210] p-4 text-[#F7F4EE]">
                 <div className="mb-1.5 text-[11px] font-semibold text-[#E5482E]">
-                  {isZh ? 'Claude Code 一行命令接入：' : 'Claude Code 1-Line Setup:'}
+                  {isZh ? '复制这一行到终端即可（无需安装任何包）：' : 'Run this 1 line in terminal (zero install):'}
                 </div>
-                <pre className="font-mono-tech whitespace-pre-wrap break-all text-xs text-[#F7F4EE]/90">
+                <pre className="font-mono-tech whitespace-pre-wrap break-all text-xs leading-relaxed text-[#F7F4EE]/90">
                   {claudeMcpCmd}
                 </pre>
                 <button
                   onClick={() => copyText(claudeMcpCmd, 'mcpCmd')}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#E5482E] px-3.5 py-1.5 text-xs font-semibold text-white hover:brightness-110"
+                  className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-[#E5482E] px-5 py-2 text-xs font-semibold text-white hover:brightness-110 transition"
                 >
                   {copied === 'mcpCmd' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied === 'mcpCmd' ? (isZh ? '已复制命令' : 'Copied') : isZh ? '复制 Claude Code 命令' : 'Copy CLI Command'}
+                  {copied === 'mcpCmd' ? (isZh ? '已复制命令' : 'Copied!') : isZh ? '一键复制 MCP 命令' : 'Copy MCP Command'}
                 </button>
               </div>
 
-              <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#141210]">
-                    {isZh ? 'Cursor / Windsurf / Claude Desktop JSON 配置：' : 'Cursor / Windsurf / Claude Desktop JSON:'}
-                  </span>
+              <details className="rounded-2xl border border-[#E2DBD0] bg-white px-4 py-3 text-xs">
+                <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-[#5C564E]">
+                  <span>{isZh ? 'Cursor / Windsurf / Claude Desktop JSON 配置' : 'Cursor / Windsurf / Claude Desktop JSON'}</span>
+                  <ChevronDown className="h-4 w-4" />
+                </summary>
+                <div className="mt-3 space-y-2">
+                  <pre className="font-mono-tech overflow-x-auto rounded-xl bg-[#FAF8F4] p-3 text-[11px] text-[#141210]">
+                    {mcpJsonConfig}
+                  </pre>
                   <button
                     onClick={() => copyText(mcpJsonConfig, 'mcpJson')}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-semibold text-[#141210] hover:border-[#141210]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#D4CBBF] bg-[#FAF8F4] px-3 py-1 text-[11px] font-semibold text-[#141210] hover:border-[#141210]"
                   >
                     {copied === 'mcpJson' ? <Check className="h-3 w-3 text-[#1F5C4A]" /> : <Copy className="h-3 w-3" />}
-                    {copied === 'mcpJson' ? (isZh ? '已复制' : 'Copied') : isZh ? '复制 JSON' : 'Copy JSON'}
+                    {copied === 'mcpJson' ? (isZh ? '已复制 JSON' : 'Copied') : isZh ? '复制 JSON' : 'Copy JSON'}
                   </button>
                 </div>
-                <pre className="font-mono-tech overflow-x-auto rounded-xl bg-[#FAF8F4] p-3 text-[11px] text-[#141210]">
-                  {mcpJsonConfig}
-                </pre>
-              </div>
+              </details>
             </div>
-          ) : tab === 'chatgpt' ? (
-            <div className="space-y-4">
-              <p className="text-xs leading-relaxed text-[#5C564E]">
-                {isZh
-                  ? '在 ChatGPT 网页版创建 Custom GPT → Configure → Actions → Import from URL，填入下方 OpenAPI 3.1 地址即可让 ChatGPT 原生帮你撞问！'
-                  : 'In ChatGPT → Explore GPTs → Create → Actions → Import from URL, paste the OpenAPI 3.1 schema URL below to connect ChatGPT directly to BumpAI.'}
-              </p>
+          )}
 
-              <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4 text-xs space-y-3">
-                <div>
-                  <div className="mb-1 font-bold text-[#141210]">1. OpenAPI 3.1 Schema URL</div>
+          {choice === 'web' && (
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4 space-y-3">
+                <div className="text-xs leading-relaxed text-[#5C564E]">
+                  {isZh
+                    ? '在 DeepSeek / ChatGPT / Gemini / Claude 网页正常提问，右下角自动浮现本地脱敏雷达，撞见同行一键进房。'
+                    : 'Ask questions in DeepSeek, ChatGPT, Gemini, or Claude as usual — BumpAI redacts PII locally and surfaces matching rooms right in your tab.'}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href="/bumpai-radar.user.js"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="tactile-btn-primary inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {isZh ? '1 秒安装油猴伴随雷达（免费）' : 'Install Free Userscript'}
+                  </a>
+                  <button
+                    onClick={() => copyText(user.agentToken, 'webTok')}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#141210] bg-white px-4 py-2 text-xs font-semibold text-[#141210] hover:bg-[#EFEAE0]"
+                  >
+                    {copied === 'webTok' ? <Check className="h-3.5 w-3.5 text-[#1F5C4A]" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copied === 'webTok' ? (isZh ? '已复制 Token' : 'Token Copied') : isZh ? '复制我的 Token' : 'Copy Token'}
+                  </button>
+                </div>
+              </div>
+
+              <details className="rounded-2xl border border-[#E2DBD0] bg-white px-4 py-3 text-xs">
+                <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-[#5C564E]">
+                  <span>{isZh ? '更多方式：Edge/Chrome 离线插件包 & ChatGPT Custom GPT' : 'More: Edge/Chrome .zip & ChatGPT Action'}</span>
+                  <ChevronDown className="h-4 w-4" />
+                </summary>
+                <div className="mt-3 space-y-2.5 text-[11px] text-[#5C564E]">
                   <div className="flex items-center justify-between gap-2">
-                    <code className="font-mono-tech truncate text-[#2B4C7E]">{openApiUrl}</code>
+                    <span>{isZh ? 'Edge / Chrome 离线扩展包（免商店费）' : 'Edge / Chrome Extension (.zip)'}</span>
+                    <a
+                      href="/bumpai-radar-edge.zip"
+                      download="bumpai-radar-edge.zip"
+                      className="rounded-full border border-[#D4CBBF] bg-[#FAF8F4] px-3 py-1 font-semibold text-[#141210] hover:border-[#141210]"
+                    >
+                      {isZh ? '下载 .zip' : 'Download .zip'}
+                    </a>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-t border-[#EFEAE0] pt-2">
+                    <span className="truncate">ChatGPT OpenAPI: <code className="font-mono-tech text-[#2B4C7E]">{openApiUrl}</code></span>
                     <button
                       onClick={() => copyText(openApiUrl, 'openapi')}
-                      className="shrink-0 rounded-lg border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-semibold text-[#141210] hover:border-[#141210]"
+                      className="shrink-0 rounded-full border border-[#D4CBBF] bg-[#FAF8F4] px-3 py-1 font-semibold text-[#141210]"
                     >
-                      {copied === 'openapi' ? (isZh ? '已复制' : 'Copied') : isZh ? '复制地址' : 'Copy URL'}
+                      {copied === 'openapi' ? (isZh ? '已复制' : 'Copied') : isZh ? '复制' : 'Copy'}
                     </button>
                   </div>
                 </div>
-
-                <div className="border-t border-[#EFEAE0] pt-3">
-                  <div className="mb-1 font-bold text-[#141210]">
-                    2. Authentication: <span className="font-mono-tech text-[#E5482E]">API Key → Bearer</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <code className="font-mono-tech truncate text-[#141210]">
-                      {user.agentToken.slice(0, 14)}••••••••
-                    </code>
-                    <button
-                      onClick={() => copyText(user.agentToken, 'gptToken')}
-                      className="shrink-0 rounded-lg bg-[#141210] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#2A2724]"
-                    >
-                      {copied === 'gptToken' ? (isZh ? '已复制 Token' : 'Token Copied') : isZh ? '复制 Bearer Token' : 'Copy Bearer Token'}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              </details>
             </div>
-          ) : !skillData ? (
-            <div className="py-12 text-center text-sm text-[#8C8479]">{t.skillLoading}</div>
-          ) : tab === 'prompt' ? (
-            <div className="space-y-4">
-              <p className="text-xs leading-relaxed text-[#5C564E]">
-                {t.skillPromptDescPre}
-                <code className="font-mono-tech rounded bg-[#EFEAE0] px-1.5 py-0.5 text-[#141210]">
-                  SKILL.md
-                </code>
-                {t.skillPromptDescPost}
-              </p>
+          )}
 
-              <div className="rounded-2xl border border-[#141210]/15 bg-[#141210] p-4 text-[#F7F4EE]">
-                <pre className="font-mono-tech whitespace-pre-wrap break-all text-xs leading-relaxed text-[#F7F4EE]/90">
-                  {skillData.oneLinePrompt}
-                </pre>
-                <button
-                  onClick={() => copyText(skillData.oneLinePrompt, 'prompt')}
-                  className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-[#E5482E] px-4 py-2 text-xs font-semibold text-white hover:brightness-110 transition"
-                >
-                  {copied === 'prompt' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied === 'prompt' ? t.skillCopiedPrompt : t.skillCopyPrompt}
-                </button>
-              </div>
-
-              <div className="rounded-2xl border border-[#1F5C4A]/25 bg-[#F2F7F5] px-4 py-3 text-xs text-[#1F5C4A]">
-                {isZh
-                  ? '🛡️ 防冒充保护已开启：导出的 SKILL.md 不含任何明文密钥，链接 10 分钟或拉取 1 次后自动失效；同一 Token 若在新 IP 调用会自动发站内安全告警。'
-                  : '🛡️ Anti-Impersonation Active: Exported SKILL.md contains zero secrets, setup links expire after 1 fetch / 10 min, and new-IP token usage triggers an instant security alert.'}
-              </div>
-
-              <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4 text-xs">
-                <div className="mb-1.5 font-semibold text-[#141210]">
-                  {isZh ? '一次性拉取链接（10 分钟 / 拉取 1 次失效）' : 'One-Time Fetch Link (10 min / single-use)'}
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <code className="font-mono-tech truncate text-[#2B4C7E]">{skillData.skillUrl}</code>
-                  <button
-                    onClick={() => copyText(skillData.skillUrl, 'url')}
-                    className="shrink-0 rounded-lg border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-medium text-[#141210] hover:border-[#141210]"
-                  >
-                    {copied === 'url' ? t.skillCopied : t.skillCopyLink}
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : (
+          {choice === 'skill' && (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-[#5C564E]">{t.skillFileDesc}</span>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => copyText(skillData.markdown, 'md')}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#D4CBBF] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#141210] hover:border-[#141210]"
-                  >
-                    {copied === 'md' ? <Check className="h-3.5 w-3.5 text-[#1F5C4A]" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied === 'md' ? t.skillCopiedMd : t.skillCopyMd}
-                  </button>
-                  <button
-                    onClick={downloadSkillFile}
-                    className="tactile-btn-primary inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold"
-                  >
-                    <Download className="h-3.5 w-3.5" /> {t.skillDownload}
-                  </button>
-                </div>
-              </div>
-              <div className="rounded-2xl border border-[#E2DBD0] bg-white p-3.5 text-xs">
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="font-bold text-[#141210]">
-                    {isZh ? '环境变量配置（密钥与 SKILL.md 分离，切勿提交 Git）' : 'Local Environment Variable (kept separate from SKILL.md)'}
-                  </span>
-                  <button
-                    onClick={() => copyText(skillData.envSnippet || `export BUMPAI_AGENT_TOKEN="${user.agentToken}"`, 'env')}
-                    className="rounded-lg border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-semibold text-[#141210] hover:border-[#141210]"
-                  >
-                    {copied === 'env' ? (isZh ? '已复制' : 'Copied') : isZh ? '复制 export 命令' : 'Copy export'}
-                  </button>
-                </div>
-                <code className="font-mono-tech block truncate text-[11px] text-[#5C564E]">
-                  export BUMPAI_AGENT_TOKEN=&quot;{user.agentToken.slice(0, 12)}••••••••&quot;
-                </code>
-              </div>
+              {!skillData ? (
+                <div className="py-8 text-center text-xs text-[#8C8479]">{t.skillLoading}</div>
+              ) : (
+                <>
+                  <div className="rounded-2xl bg-[#141210] p-4 text-[#F7F4EE]">
+                    <div className="mb-1.5 text-[11px] font-semibold text-[#E5482E]">
+                      {isZh
+                        ? '发给你的 AI（SKILL.md 零密钥 + 一次性 10 分钟自毁链接）：'
+                        : 'Paste to your Agent (zero-secret SKILL.md + 10-min single-use link):'}
+                    </div>
+                    <pre className="font-mono-tech whitespace-pre-wrap break-all text-xs leading-relaxed text-[#F7F4EE]/90">
+                      {skillData.oneLinePrompt}
+                    </pre>
+                    <button
+                      onClick={() => copyText(skillData.oneLinePrompt, 'prompt')}
+                      className="mt-3.5 inline-flex items-center gap-1.5 rounded-full bg-[#E5482E] px-5 py-2 text-xs font-semibold text-white hover:brightness-110 transition"
+                    >
+                      {copied === 'prompt' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copied === 'prompt' ? (isZh ? '已复制指令' : 'Copied!') : isZh ? '一键复制接入指令' : 'Copy Setup Prompt'}
+                    </button>
+                  </div>
 
-              <pre className="font-mono-tech max-h-64 overflow-auto rounded-2xl border border-[#141210]/15 bg-[#141210] p-4 text-[11px] leading-relaxed text-[#EFEAE0]">
-                {skillData.markdown}
-              </pre>
+                  <details className="rounded-2xl border border-[#E2DBD0] bg-white px-4 py-3 text-xs">
+                    <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-[#5C564E]">
+                      <span>{isZh ? '手动下载 SKILL.md 与环境变量命令' : 'Download SKILL.md & env snippet'}</span>
+                      <ChevronDown className="h-4 w-4" />
+                    </summary>
+                    <div className="mt-3 space-y-2.5">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={downloadSkillFile}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#141210] px-3.5 py-1.5 text-[11px] font-semibold text-white"
+                        >
+                          <Download className="h-3 w-3" /> {isZh ? '下载 SKILL.md' : 'Download SKILL.md'}
+                        </button>
+                        <button
+                          onClick={() => copyText(skillData.envSnippet || `export BUMPAI_AGENT_TOKEN="${user.agentToken}"`, 'env')}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#D4CBBF] bg-[#FAF8F4] px-3.5 py-1.5 text-[11px] font-semibold text-[#141210]"
+                        >
+                          {copied === 'env' ? <Check className="h-3 w-3 text-[#1F5C4A]" /> : <Copy className="h-3 w-3" />}
+                          {copied === 'env' ? (isZh ? '已复制 export' : 'Copied') : isZh ? '复制 export 命令' : 'Copy export'}
+                        </button>
+                      </div>
+                      <pre className="font-mono-tech max-h-48 overflow-auto rounded-xl bg-[#FAF8F4] p-3 text-[11px] text-[#141210]">
+                        {skillData.markdown}
+                      </pre>
+                    </div>
+                  </details>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Optional 1-click Desktop Notification bar (Gap #1) */}
+          {notifPerm !== 'unsupported' && notifPerm !== 'granted' && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2DBD0] bg-white px-4 py-2.5 text-xs">
+              <div className="flex items-center gap-2 text-[#5C564E]">
+                <Bell className="h-4 w-4 shrink-0 text-[#E5482E]" />
+                <span>
+                  {isZh ? '开启浏览器桌面通知，撞上同行瞬间秒弹提醒' : 'Enable desktop alerts for instant bump notifications'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleEnableDesktopNotif}
+                className="shrink-0 rounded-full bg-[#141210] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#2A2724]"
+              >
+                {isZh ? '开启提醒' : 'Enable'}
+              </button>
             </div>
           )}
         </div>
 
-        {/* Footer Token Security */}
+        {/* Clean Footer: Token + Reset */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2DBD0] bg-white px-6 py-3 text-xs">
           <div className="flex items-center gap-2 text-[#5C564E]">
-            <span>Agent Token:</span>
+            <span>Token:</span>
             <code className="font-mono-tech rounded bg-[#EFEAE0] px-2 py-0.5 text-[#141210]">
-              {user.agentToken.slice(0, 12)}••••••••
+              {user.agentToken.slice(0, 10)}••••••
             </code>
+            <button
+              type="button"
+              onClick={() => copyText(user.agentToken, 'footTok')}
+              className="text-[11px] font-semibold text-[#141210] hover:underline"
+            >
+              {copied === 'footTok' ? (isZh ? '已复制' : 'Copied') : isZh ? '复制' : 'Copy'}
+            </button>
           </div>
           <button
             disabled={busy}
             onClick={handleResetToken}
-            className="inline-flex items-center gap-1.5 font-medium text-[#B8321C] hover:underline disabled:opacity-50"
+            className="inline-flex items-center gap-1 font-medium text-[#B8321C] hover:underline disabled:opacity-50"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             {t.skillResetToken}
