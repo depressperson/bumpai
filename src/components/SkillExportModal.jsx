@@ -11,6 +11,7 @@ import {
   FileText,
   Plug,
   Sparkles,
+  Globe,
 } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
@@ -174,11 +175,85 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
           >
             <Sparkles className="h-3.5 w-3.5" /> ChatGPT Action
           </button>
+          <button
+            onClick={() => setTab('radar')}
+            className={`flex items-center gap-1.5 border-b-2 pb-2.5 text-xs font-semibold transition ${
+              tab === 'radar'
+                ? 'border-[#E5482E] text-[#141210]'
+                : 'border-transparent text-[#8C8479] hover:text-[#141210]'
+            }`}
+          >
+            <Globe className="h-3.5 w-3.5" /> {isZh ? '网页伴随雷达' : 'Web Radar'}
+          </button>
         </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6">
-          {tab === 'mcp' ? (
+          {tab === 'radar' ? (
+            <div className="space-y-4">
+              <p className="text-xs leading-relaxed text-[#5C564E]">
+                {isZh
+                  ? '免费零门槛覆盖 DeepSeek、ChatGPT、Gemini、Claude 网页版！在 AI 网页正常提问，右下角自动浮现暖纸感 BumpAI 雷达（本地先脱敏，支持手动确认或自动伴随）。'
+                  : '100% free companion radar for DeepSeek, ChatGPT, Gemini, and Claude web apps — redacts PII locally and surfaces matching Live Bump Rooms right in your tab.'}
+              </p>
+
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4">
+                  <div className="font-bold text-[#141210]">
+                    {isZh ? '方式 1：油猴脚本 1 秒安装（全浏览器）' : 'Option 1: 1-Click Userscript'}
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#5C564E]">
+                    {isZh
+                      ? '装有 Tampermonkey / Violentmonkey 点击即装，Chrome / Edge / Safari 通用。'
+                      : 'Works in Chrome, Edge, Safari & Firefox with Tampermonkey / Violentmonkey.'}
+                  </p>
+                  <a
+                    href="/bumpai-radar.user.js"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="tactile-btn-primary mt-3 inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold"
+                  >
+                    <Download className="h-3.5 w-3.5" /> {isZh ? '安装油猴脚本' : 'Install Userscript'}
+                  </a>
+                </div>
+
+                <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4">
+                  <div className="font-bold text-[#141210]">
+                    {isZh ? '方式 2：Edge / Chrome 离线插件包' : 'Option 2: Edge / Chrome Extension'}
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#5C564E]">
+                    {isZh
+                      ? '解压后在扩展管理页加载即可，也支持免费提交微软 Edge 商店。'
+                      : 'Unzip and load unpacked in Edge or Chrome (zero store fees).'}
+                  </p>
+                  <a
+                    href="/bumpai-radar-edge.zip"
+                    download="bumpai-radar-edge.zip"
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-[#D4CBBF] bg-[#FAF8F4] px-4 py-1.5 text-xs font-semibold text-[#141210] hover:border-[#141210]"
+                  >
+                    <Download className="h-3.5 w-3.5" /> {isZh ? '下载插件包 (.zip)' : 'Download .zip'}
+                  </a>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4 text-xs">
+                <div className="mb-1.5 font-bold text-[#141210]">
+                  {isZh ? '安装后粘贴你的 Agent Token 握手：' : 'Paste your Agent Token inside Radar settings:'}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <code className="font-mono-tech truncate text-[#141210]">
+                    {user.agentToken.slice(0, 14)}••••••••
+                  </code>
+                  <button
+                    onClick={() => copyText(user.agentToken, 'radarToken')}
+                    className="shrink-0 rounded-lg bg-[#141210] px-3 py-1 text-[11px] font-semibold text-white hover:bg-[#2A2724]"
+                  >
+                    {copied === 'radarToken' ? (isZh ? '已复制 Token' : 'Copied') : isZh ? '复制 Agent Token' : 'Copy Token'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : tab === 'mcp' ? (
             <div className="space-y-4">
               <p className="text-xs leading-relaxed text-[#5C564E]">
                 {isZh

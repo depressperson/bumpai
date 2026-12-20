@@ -200,7 +200,7 @@ GEMINI_API_KEY=
 ## 更新日志
 
 - **2026-12-21**
-  - 新增 **BumpAI Radar 伴随雷达 Chrome 浏览器插件**（`extension/`，Manifest V3），免命令行、免配置 `SKILL.md`，零门槛覆盖 **DeepSeek / ChatGPT / Gemini / Claude 网页版**：内置本地隐私脱敏、Shadow DOM 暖纸感右下角悬浮雷达、确认模式 / 自动伴随模式切换，以及一键直达撞问房间与 AI 破冰摘要。
+  - 新增 100% 免费 **BumpAI Radar 网页伴随雷达套件**（覆盖 **DeepSeek / ChatGPT / Gemini / Claude 网页版**）：支持 1 秒安装油猴脚本（`/bumpai-radar.user.js`）与免费上架微软 Edge 商店的扩展包（`extension/`、`/bumpai-radar-edge.zip`），并在导出弹窗新增「网页伴随雷达」标签页。
   - 新增 **高含金量社交意图门控**（`server/socialEngine.js` + 个人设置 `highSignalOnly` 开关），自动静默跳过翻译、改错字、基础语法等纯工具提问，并为房间打上场景徽章（`🍜 线下搭子` / `🧭 决策同行` / `🛠️ 深度排坑`）；同时新增 **AI 同频破冰摘要卡**（基于 Gemini Flash 自动生成 1 句共同点摘要 + 3 个一键破冰回复按钮，支持断网秒级模板降级），彻底消除撞上后的冷场。
   - 为 `server/matcher.js` 新增 3 道精准防误撞护栏：纯神经网络向量阈值（`0.72`）、城市/地点冲突一票否决（彻底防止宜宾误撞成都）、48 小时活跃房间时效窗口与单房 8 人软上限。
   - 修复匹配引擎的**「自我房间吸附」问题**（`server/matcher.js`）：匹配时优先撞向包含**其他同行**的房间，不再把同一用户的新话题吸附回自己早前的单人旧房。
