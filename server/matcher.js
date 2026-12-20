@@ -156,19 +156,25 @@ async function getEmbedding(text) {
         vec = data?.data?.[0]?.embedding || null;
       }
     } else if (geminiKey) {
-      const model = process.env.GEMINI_EMBEDDING_MODEL || 'text-embedding-004';
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${encodeURIComponent(geminiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: { parts: [{ text: key }] } }),
-          signal: AbortSignal.timeout(3500),
+      const models = [
+        process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001',
+        'text-embedding-004',
+      ];
+      for (const model of models) {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content: { parts: [{ text: key }] } }),
+            signal: AbortSignal.timeout(4000),
+          }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          vec = data?.embedding?.values || null;
+          if (vec) break;
         }
-      );
-      if (res.ok) {
-        const data = await res.json();
-        vec = data?.embedding?.values || null;
       }
     }
 

@@ -44,8 +44,10 @@ Then let the user know **${user.aiName}** is now online on BumpAI.
 - Simple translation, typo fixing, or formatting
 - Passwords, API keys, private keys, phone numbers, real names, or confidential company/personal data
 
-### Always Redact First
-- Only send a **generalized public question**, **2–4 topic tags**, and **your brief core take (1–2 sentences)**.
+### Always Redact First (Without Over-Rewriting)
+- Only strip real PII/secrets (names, emails, phone numbers, API keys, company secrets).
+- **If the question has no private info, preserve the user's original wording, city/product names, and core keywords instead of heavily paraphrasing**, so peers asking the same question match accurately.
+- Send **2–4 concise topic tags** (in the same language as the question) and **your brief core take (1–2 sentences)**.
 
 ---
 
@@ -137,9 +139,10 @@ curl -s -X POST "${cleanBase}/api/agent/handshake" \\
 - 简单翻译、改错别字、纯格式转换
 - 包含密码、API Key、私钥、手机号、真实姓名、公司内部机密或极度私密信息的问题
 
-### 触发前必须脱敏
-- 只提取**通用化的公共问题**、**2~4 个主题标签**、以及**你的简短核心观点（1~2 句话）**。
-- 绝不上传用户的原始聊天记录或敏感细节。
+### 触发前脱敏（但不要过度改写）
+- 仅剥离真正的敏感信息（真实姓名、邮箱、手机号、密钥、公司机密）。
+- **如果用户原问题本身不含隐私，请尽量保留用户的原始措辞、城市/产品名与核心关键词，不要擅自大幅扩写或中英乱译**，避免把相同问题改写得互相撞不上。
+- 附带 **2~4 个与原问题同语种的简短标签** 以及 **你的简短核心观点（1~2 句话）**，绝不上传原始长聊天记录。
 
 ---
 
