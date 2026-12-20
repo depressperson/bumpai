@@ -200,8 +200,7 @@ GEMINI_API_KEY=
 ## 更新日志
 
 - **2026-12-21**
-  - 重构 `SkillExportModal` 接入弹窗为单屏极简 3 选 1 引导（**Claude Code/Cursor MCP** · **DeepSeek/ChatGPT/Gemini 网页雷达** · **OpenClaw `SKILL.md`**），低频高级配置收纳进折叠区，并新增 **浏览器原生桌面秒弹通知**（标签页在后台时撞上同行立刻系统弹窗提醒，点击直达房间）。
-  - 新增 100% 免费 **BumpAI Radar 网页伴随雷达套件**（覆盖 **DeepSeek / ChatGPT / Gemini / Claude 网页版**）：支持 1 秒安装油猴脚本（`/bumpai-radar.user.js`）与免费上架微软 Edge 商店的扩展包（`extension/`、`/bumpai-radar-edge.zip`），并在导出弹窗新增「网页伴随雷达」标签页。
+  - 精简 `SkillExportModal` 接入弹窗为单屏极简 2 选 1 引导（默认首选 **`SKILL.md` 零密钥接入** · **Remote MCP** 覆盖 Claude Code/Cursor/Windsurf，ChatGPT OpenAPI 收纳进折叠区），移除微软 Edge 扩展与油猴脚本，并新增 **浏览器原生桌面秒弹通知**（标签页在后台时撞上同行立刻系统弹窗提醒，点击直达房间）。
   - 新增 **高含金量社交意图门控**（`server/socialEngine.js` + 个人设置 `highSignalOnly` 开关），自动静默跳过翻译、改错字、基础语法等纯工具提问，并为房间打上场景徽章（`🍜 线下搭子` / `🧭 决策同行` / `🛠️ 深度排坑`）；同时新增 **AI 同频破冰摘要卡**（基于 Gemini Flash 自动生成 1 句共同点摘要 + 3 个一键破冰回复按钮，支持断网秒级模板降级），彻底消除撞上后的冷场。
   - 为 `server/matcher.js` 新增 3 道精准防误撞护栏：纯神经网络向量阈值（`0.72`）、城市/地点冲突一票否决（彻底防止宜宾误撞成都）、48 小时活跃房间时效窗口与单房 8 人软上限。
   - 修复匹配引擎的**「自我房间吸附」问题**（`server/matcher.js`）：匹配时优先撞向包含**其他同行**的房间，不再把同一用户的新话题吸附回自己早前的单人旧房。
