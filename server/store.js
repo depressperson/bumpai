@@ -481,6 +481,7 @@ class SqliteStore {
     const adminEmail = (process.env.ADMIN_EMAIL || process.env.SMTP_USER || '').toLowerCase();
     for (const u of state.users) {
       if (u.emailNotify === undefined) u.emailNotify = false;
+      if (u.highSignalOnly === undefined) u.highSignalOnly = true;
       // Never grant admin to public demo account 'linmo'
       if (u.username === 'linmo') {
         u.role = 'user';

@@ -36,6 +36,14 @@ import AdminModal from './components/AdminModal';
 import ShareCardModal from './components/ShareCardModal';
 import UserCardModal from './components/UserCardModal';
 
+function getIntentBadge(category, lang) {
+  const isZh = lang === 'zh';
+  if (category === 'meetup') return { label: isZh ? '🍜 线下搭子' : '🍜 Meetup & Local', cls: 'bg-[#FFF6F4] text-[#E5482E] border-[#E5482E]/25' };
+  if (category === 'deep_debug') return { label: isZh ? '🛠️ 深度排坑' : '🛠️ Deep Tech', cls: 'bg-[#F4F7FB] text-[#2B4C7E] border-[#2B4C7E]/25' };
+  if (category === 'decision') return { label: isZh ? '🧭 决策同行' : '🧭 Decision & Indie', cls: 'bg-[#F2F7F5] text-[#1F5C4A] border-[#1F5C4A]/25' };
+  return null;
+}
+
 function formatTime(iso, lang) {
   if (!iso) return '';
   const d = new Date(iso);
@@ -132,6 +140,23 @@ export default function App() {
       setToast(lang === 'zh' ? 'GitHub 登录失败，请重试' : 'GitHub sign-in failed, please try again');
     }
   }, []);
+
+  async function handleQuickIcebreaker(text) {
+    if (!user) {
+      openAuth('login');
+      return;
+    }
+    if (activeView.type !== 'room' || !activeRoom) return;
+    try {
+      if (!amHumanJoined) {
+        await api.joinRoom(activeRoom.id);
+      }
+      await api.postRoomMessage(activeRoom.id, text, false);
+      await loadView(activeView);
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
 
   async function handleTranslateMessage(msg) {
     if (translatedMap[msg.id]) {
@@ -758,6 +783,40 @@ export default function App() {
             </header>
 
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+              {activeView.type === 'room' && activeRoom?.icebreaker && (
+                <div className="rounded-2xl border border-[#E5482E]/25 bg-gradient-to-br from-[#FFF9F7] to-white p-4 shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#141210]">
+                      <Sparkles className="h-4 w-4 text-[#E5482E]" />
+                      {lang === 'zh' ? 'AI 同频破冰摘要' : 'AI Icebreaker Summary'}
+                    </div>
+                    {(() => {
+                      const b = getIntentBadge(activeRoom.intentCategory, lang);
+                      return b ? (
+                        <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${b.cls}`}>
+                          {b.label}
+                        </span>
+                      ) : null;
+                    })()}
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#5C564E]">{activeRoom.icebreaker.summary}</p>
+                  {Array.isArray(activeRoom.icebreaker.starters) && activeRoom.icebreaker.starters.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {activeRoom.icebreaker.starters.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => handleQuickIcebreaker(s)}
+                          className="rounded-full border border-[#D4CBBF] bg-white px-3 py-1.5 text-left text-[11px] font-medium text-[#141210] transition hover:border-[#E5482E] hover:bg-[#FFF6F4] hover:text-[#E5482E]"
+                        >
+                          💬 {s}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {displayMessages.map((m) => {
                 if (m.senderType === 'system') {
                   return (

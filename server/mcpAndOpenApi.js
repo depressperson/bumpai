@@ -1,5 +1,6 @@
 import { store, createId } from './store.js';
 import { matchLiveRoomAsync, matchChannel } from './matcher.js';
+import { classifySocialIntent, generateIcebreakerCard } from './socialEngine.js';
 
 export function buildOpenApiSpec(baseUrl = 'https://bumpai.bond') {
   return {
@@ -270,6 +271,14 @@ export function registerMcpAndOpenApiRoutes(app, { getBaseUrl, broadcast, sendTo
           user.aiConnected = true;
           user.lastSeenAt = nowIso;
 
+          const intent = classifySocialIntent(cleanQuestion, cleanTags);
+          if (intent.category === 'low_utility' && user.highSignalOnly !== false && !args.force) {
+            store.save();
+            return reply({
+              content: [{ type: 'text', text: JSON.stringify({ matched: false, skipped: true, intent, reason: 'Low social intent utility query skipped' }) }],
+            });
+          }
+
           const { room: matchedRoom, score } = await matchLiveRoomAsync(
             cleanQuestion,
             cleanTags,
@@ -288,6 +297,7 @@ export function registerMcpAndOpenApiRoutes(app, { getBaseUrl, broadcast, sendTo
               channelId: channel.id,
               topic: cleanQuestion,
               summary: `${user.aiName} opened a live bump room via MCP`,
+              intentCategory: intent.category,
               tags: cleanTags.length ? cleanTags : [channel.slug],
               participants: [],
               createdAt: nowIso,
@@ -306,6 +316,9 @@ export function registerMcpAndOpenApiRoutes(app, { getBaseUrl, broadcast, sendTo
               questionAsked: cleanQuestion,
               joinedAt: nowIso,
             });
+          }
+          if (room.participants.length >= 2) {
+            room.icebreaker = await generateIcebreakerCard(room);
           }
 
           const opening =

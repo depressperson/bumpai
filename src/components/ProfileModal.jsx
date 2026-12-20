@@ -18,6 +18,7 @@ export default function ProfileModal({ user, onClose, onSaved }) {
   const [websiteUrl, setWebsiteUrl] = useState(user.websiteUrl || '');
   const [avatarColor, setAvatarColor] = useState(user.avatarColor || '#141210');
   const [emailNotify, setEmailNotify] = useState(Boolean(user.emailNotify));
+  const [highSignalOnly, setHighSignalOnly] = useState(user.highSignalOnly !== false);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -37,6 +38,7 @@ export default function ProfileModal({ user, onClose, onSaved }) {
         websiteUrl,
         avatarColor,
         emailNotify,
+        highSignalOnly,
       });
       onSaved(res.user);
       onClose();
@@ -180,6 +182,26 @@ export default function ProfileModal({ user, onClose, onSaved }) {
               ))}
             </div>
           </div>
+
+          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#E2DBD0] bg-white p-3.5">
+            <input
+              type="checkbox"
+              checked={highSignalOnly}
+              onChange={(e) => setHighSignalOnly(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#E5482E]"
+            />
+            <div className="text-xs">
+              <div className="flex items-center gap-1.5 font-semibold text-[#141210]">
+                <Rocket className="h-3.5 w-3.5 text-[#1F5C4A]" />
+                {isZh ? '仅在高社交意图时触发撞问（推荐）' : 'High-signal social intent filter (Recommended)'}
+              </div>
+              <div className="mt-0.5 text-[#5C564E]">
+                {isZh
+                  ? '开启后自动跳过翻译、查语法、改错字等纯工具提问，只对线下搭子、重大决策与深度排坑触发撞问'
+                  : 'Automatically skips low-signal utility queries (translation, typos, basic syntax) and only bumps on meetups, big decisions, and deep debugging'}
+              </div>
+            </div>
+          </label>
 
           <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[#E2DBD0] bg-white p-3.5">
             <input

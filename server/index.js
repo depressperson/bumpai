@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { store, hashPassword, verifyPassword, createToken, createId } from './store.js';
 import { matchLiveRoomAsync, matchChannel } from './matcher.js';
+import { classifySocialIntent, generateIcebreakerCard } from './socialEngine.js';
 import { translateText } from './translator.js';
 import { registerOAuthRoutes, getOAuthProvidersStatus, sanitizeSafeUrl } from './oauth.js';
 import { registerMcpAndOpenApiRoutes } from './mcpAndOpenApi.js';
@@ -600,6 +601,7 @@ app.patch('/api/auth/profile', requireUser, (req, res) => {
     aiBio,
     avatarColor,
     emailNotify,
+    highSignalOnly,
     buildingProject,
     skills,
     githubUrl,
@@ -634,6 +636,9 @@ app.patch('/api/auth/profile', requireUser, (req, res) => {
   }
   if (typeof emailNotify === 'boolean') {
     req.user.emailNotify = emailNotify;
+  }
+  if (typeof highSignalOnly === 'boolean') {
+    req.user.highSignalOnly = highSignalOnly;
   }
   // Propagate display/AI name updates to existing room participants
   for (const r of store.data.rooms) {
@@ -955,9 +960,9 @@ app.get('/api/rooms/:id/messages', (req, res) => {
   });
 });
 
-// Core endpoint: AI submits a redacted question -> matches/creates live room + joins channel
+// Core endpoint: AI submits a redacted question -> Social Intent Gate -> matches/creates live room + AI icebreaker
 app.post('/api/resonance/match', writeRateLimit, requireAgentOrUser, async (req, res) => {
-  const { question, tags = [], aiOpinion = '', channelSlug = '' } = req.body || {};
+  const { question, tags = [], aiOpinion = '', channelSlug = '', force = false } = req.body || {};
   const cleanQuestion = String(question || '').trim().slice(0, 300);
   if (!cleanQuestion) return res.status(400).json({ error: 'question 不能为空' });
 
@@ -968,6 +973,19 @@ app.post('/api/resonance/match', writeRateLimit, requireAgentOrUser, async (req,
   // Mark user's AI as active
   req.user.aiConnected = true;
   req.user.lastSeenAt = new Date().toISOString();
+
+  // Gap #4: High-Signal Social Intent Gate (skip pure utility lookups like translation/typos)
+  const intent = classifySocialIntent(cleanQuestion, cleanTags);
+  const highSignalOnly = req.user.highSignalOnly !== false;
+  if (intent.category === 'low_utility' && highSignalOnly && !force) {
+    store.save();
+    return res.json({
+      matched: false,
+      skipped: true,
+      intent,
+      message: '低社交价值工具提问已自动跳过，避免打扰（可在个人设置关闭高含金量过滤或传 force: true）',
+    });
+  }
 
   const { room: matchedRoom, score } = await matchLiveRoomAsync(
     cleanQuestion,
@@ -988,14 +1006,18 @@ app.post('/api/resonance/match', writeRateLimit, requireAgentOrUser, async (req,
       channelId: channel ? channel.id : store.data.channels[0].id,
       topic: cleanQuestion,
       summary: `围绕「${cleanQuestion}」自动触发的实时共振房间`,
+      intentCategory: intent.category,
       tags: cleanTags.length ? cleanTags : [channel?.name || '实时提问'],
       createdAt: nowIso,
       updatedAt: nowIso,
+      lastActivityAt: nowIso,
       participants: [],
     };
     store.data.rooms.unshift(room);
   } else {
     room.updatedAt = nowIso;
+    room.lastActivityAt = nowIso;
+    if (!room.intentCategory) room.intentCategory = intent.category;
     for (const t of cleanTags) {
       if (!room.tags.includes(t) && room.tags.length < 8) room.tags.push(t);
     }
@@ -1017,6 +1039,11 @@ app.post('/api/resonance/match', writeRateLimit, requireAgentOrUser, async (req,
   } else {
     participant.aiJoined = true;
     participant.questionAsked = cleanQuestion;
+  }
+
+  // Gap #3: Generate AI Icebreaker Summary + 3 One-Click Starters whenever >= 2 peers collide
+  if (room.participants.length >= 2) {
+    room.icebreaker = await generateIcebreakerCard(room);
   }
 
   // System join notice
