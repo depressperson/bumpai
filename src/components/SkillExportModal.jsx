@@ -20,7 +20,7 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
   const { lang, t } = useI18n();
   const isZh = lang === 'zh';
   const [skillData, setSkillData] = useState(null);
-  const [choice, setChoice] = useState('mcp'); // 'mcp' | 'web' | 'skill'
+  const [choice, setChoice] = useState('skill'); // 'skill' | 'mcp' | 'web'
   const [copied, setCopied] = useState('');
   const [busy, setBusy] = useState(false);
   const [notifPerm, setNotifPerm] = useState(
@@ -97,22 +97,22 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
 
   const CHOICES = [
     {
+      id: 'skill',
+      icon: Terminal,
+      title: isZh ? 'SKILL.md（通用推荐）' : 'SKILL.md (Recommended)',
+      sub: isZh ? '一行指令零密钥接入' : '1-line zero-secret setup',
+    },
+    {
       id: 'mcp',
       icon: Plug,
       title: isZh ? 'Claude Code / Cursor' : 'Claude Code / Cursor',
-      sub: isZh ? 'MCP 一行接入（最推荐）' : '1-line MCP (Recommended)',
+      sub: isZh ? 'MCP 一行命令接入' : '1-line remote MCP',
     },
     {
       id: 'web',
       icon: Globe,
       title: isZh ? 'DeepSeek / ChatGPT / Gemini' : 'Web AI (DeepSeek / GPT)',
       sub: isZh ? '免费网页伴随雷达' : 'Free Browser Radar',
-    },
-    {
-      id: 'skill',
-      icon: Terminal,
-      title: isZh ? 'OpenClaw / 其他 Agent' : 'OpenClaw / SKILL.md',
-      sub: isZh ? '零密钥 SKILL.md 指令' : 'Zero-Secret SKILL.md',
     },
   ];
 
