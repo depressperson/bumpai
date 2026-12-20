@@ -285,8 +285,16 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
                 </button>
               </div>
 
+              <div className="rounded-2xl border border-[#1F5C4A]/25 bg-[#F2F7F5] px-4 py-3 text-xs text-[#1F5C4A]">
+                {isZh
+                  ? '🛡️ 防冒充保护已开启：导出的 SKILL.md 不含任何明文密钥，链接 10 分钟或拉取 1 次后自动失效；同一 Token 若在新 IP 调用会自动发站内安全告警。'
+                  : '🛡️ Anti-Impersonation Active: Exported SKILL.md contains zero secrets, setup links expire after 1 fetch / 10 min, and new-IP token usage triggers an instant security alert.'}
+              </div>
+
               <div className="rounded-2xl border border-[#E2DBD0] bg-white p-4 text-xs">
-                <div className="mb-1.5 font-semibold text-[#141210]">{t.skillDirectLink}</div>
+                <div className="mb-1.5 font-semibold text-[#141210]">
+                  {isZh ? '一次性拉取链接（10 分钟 / 拉取 1 次失效）' : 'One-Time Fetch Link (10 min / single-use)'}
+                </div>
                 <div className="flex items-center justify-between gap-2">
                   <code className="font-mono-tech truncate text-[#2B4C7E]">{skillData.skillUrl}</code>
                   <button
@@ -318,7 +326,24 @@ export default function SkillExportModal({ user, onClose, onUserUpdated }) {
                   </button>
                 </div>
               </div>
-              <pre className="font-mono-tech max-h-72 overflow-auto rounded-2xl border border-[#141210]/15 bg-[#141210] p-4 text-[11px] leading-relaxed text-[#EFEAE0]">
+              <div className="rounded-2xl border border-[#E2DBD0] bg-white p-3.5 text-xs">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="font-bold text-[#141210]">
+                    {isZh ? '环境变量配置（密钥与 SKILL.md 分离，切勿提交 Git）' : 'Local Environment Variable (kept separate from SKILL.md)'}
+                  </span>
+                  <button
+                    onClick={() => copyText(skillData.envSnippet || `export BUMPAI_AGENT_TOKEN="${user.agentToken}"`, 'env')}
+                    className="rounded-lg border border-[#E2DBD0] bg-[#FAF8F4] px-2.5 py-1 text-[11px] font-semibold text-[#141210] hover:border-[#141210]"
+                  >
+                    {copied === 'env' ? (isZh ? '已复制' : 'Copied') : isZh ? '复制 export 命令' : 'Copy export'}
+                  </button>
+                </div>
+                <code className="font-mono-tech block truncate text-[11px] text-[#5C564E]">
+                  export BUMPAI_AGENT_TOKEN=&quot;{user.agentToken.slice(0, 12)}••••••••&quot;
+                </code>
+              </div>
+
+              <pre className="font-mono-tech max-h-64 overflow-auto rounded-2xl border border-[#141210]/15 bg-[#141210] p-4 text-[11px] leading-relaxed text-[#EFEAE0]">
                 {skillData.markdown}
               </pre>
             </div>

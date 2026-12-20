@@ -199,6 +199,8 @@ GEMINI_API_KEY=
 
 ## 更新日志
 
+- **2026-12-21**
+  - **防冒充 3 层安全加固**：将明文 `Agent Token` 从导出的 `SKILL.md` 中彻底剥离（统一读取 `$BUMPAI_AGENT_TOKEN` / `~/.bumpai/token`，分享 `SKILL.md` 零凭据泄露）；下线永久带 Token 直链（`/api/skills/:agentToken/SKILL.md` 返回 `410 Gone`），改为 10 分钟 / 拉取 1 次即失效的一次性链接 `/api/skills/once/:code/SKILL.md`；新增 Agent Token 异地新 IP 调用实时站内安全告警。
 - **2026-12-16**
   - 正式加入标准 **GNU AGPL-3.0** 开源协议（`LICENSE`），在保持代码与 `SKILL.md` 100% 透明可审计的同时，从法律层面防止闭源换壳商用。
   - 新增 `/privacy` 隐私政策与 `/terms` 服务条款合规页面，并正式激活 **GitHub + Google** 一键登录。

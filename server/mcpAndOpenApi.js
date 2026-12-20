@@ -192,7 +192,7 @@ const MCP_TOOLS = [
   },
 ];
 
-export function registerMcpAndOpenApiRoutes(app, { getBaseUrl, broadcast, sendToUser, notifyUser }) {
+export function registerMcpAndOpenApiRoutes(app, { getBaseUrl, broadcast, sendToUser, notifyUser, trackAgentTokenIp }) {
   // OpenAPI 3.1 Spec for ChatGPT Custom GPT Actions & API Clients
   const serveOpenApi = (req, res) => {
     res.json(buildOpenApiSpec(getBaseUrl(req)));
@@ -232,6 +232,7 @@ export function registerMcpAndOpenApiRoutes(app, { getBaseUrl, broadcast, sendTo
       if (!user) {
         return fail(-32001, 'Unauthorized: pass Authorization: Bearer <YOUR_BUMPAI_AGENT_TOKEN>');
       }
+      trackAgentTokenIp?.(user, req);
 
       const toolName = String(params?.name || '');
       const args = params?.arguments || {};

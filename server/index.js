@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { store, hashPassword, verifyPassword, createToken, createId } from './store.js';
 import { matchLiveRoomAsync, matchChannel } from './matcher.js';
@@ -155,12 +156,42 @@ function requireUser(req, res, next) {
   next();
 }
 
+// --- Agent Token New-IP Anomaly Detection (Zero Raw IP Stored) ---
+const lastIpAlertAt = new Map();
+const IP_HASH_SALT = process.env.ANALYTICS_SALT || crypto.randomBytes(16).toString('hex');
+
+function trackAgentTokenIp(user, req) {
+  if (!user) return;
+  const rawIp = String(req.ip || req.socket?.remoteAddress || '');
+  if (!rawIp) return;
+  const ipHash = crypto.createHash('sha256').update(`${IP_HASH_SALT}:${rawIp}`).digest('hex').slice(0, 12);
+  if (user.lastAgentIpHash && user.lastAgentIpHash !== ipHash) {
+    const now = Date.now();
+    const prevAlert = lastIpAlertAt.get(user.id) || 0;
+    if (now - prevAlert > 30 * 60 * 1000) {
+      lastIpAlertAt.set(user.id, now);
+      notifyUser({
+        userId: user.id,
+        type: 'security',
+        title: '⚠️ 检测到你的 AI Token 在新网络环境使用',
+        body: '若非本人设备操作，请立即在「导出 AI Skill」底部点击「重置 Agent Token」吊销旧密钥。',
+        baseUrl: getBaseUrl(req),
+      });
+    }
+  }
+  if (user.lastAgentIpHash !== ipHash) {
+    user.lastAgentIpHash = ipHash;
+    store.save();
+  }
+}
+
 function requireAgentOrUser(req, res, next) {
   const token = extractBearer(req);
   const agentUser = store.findUserByAgentToken(token);
   if (agentUser) {
     req.user = agentUser;
     req.actorType = 'ai';
+    trackAgentTokenIp(agentUser, req);
     return next();
   }
   const sessionUser = store.findUserBySession(token);
@@ -620,7 +651,7 @@ app.patch('/api/auth/profile', requireUser, (req, res) => {
 
 // --- Multi-Provider OAuth (GitHub / Google / Discord / X) + Remote MCP + OpenAPI 3.1 ---
 registerOAuthRoutes(app, getBaseUrl);
-registerMcpAndOpenApiRoutes(app, { getBaseUrl, broadcast, sendToUser, notifyUser });
+registerMcpAndOpenApiRoutes(app, { getBaseUrl, broadcast, sendToUser, notifyUser, trackAgentTokenIp });
 
 // --- Public Identity Card (for Room Participants) ---
 app.get('/api/users/:id/card', (req, res) => {
@@ -707,26 +738,61 @@ app.get('/api/skill/template', (req, res) => {
   });
 });
 
-// --- Skill Export ---
+// --- Skill Export (Zero-Secret SKILL.md + One-Time 10-Min Fetch URL) ---
+const oneTimeSkillLinks = new Map(); // code -> { userId, lang, expiresAt }
+
+function pruneOneTimeSkillLinks() {
+  const now = Date.now();
+  for (const [code, item] of oneTimeSkillLinks.entries()) {
+    if (now > item.expiresAt) oneTimeSkillLinks.delete(code);
+  }
+}
+
 app.get('/api/skill/export', requireUser, (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
+  pruneOneTimeSkillLinks();
   const baseUrl = getBaseUrl(req);
   const lang = req.query.lang === 'zh' ? 'zh' : 'en';
+  const onceCode = createToken('once');
+  const expiresAt = Date.now() + 10 * 60 * 1000;
+  oneTimeSkillLinks.set(onceCode, { userId: req.user.id, lang, expiresAt });
+
+  const skillUrl = `${baseUrl}/api/skills/once/${onceCode}/SKILL.md${lang === 'en' ? '?lang=en' : ''}`;
   const markdown = generateSkillMarkdown(req.user, baseUrl, lang);
-  const oneLinePrompt = generateOneLinePrompt(req.user, baseUrl, lang);
-  const skillUrl = `${baseUrl}/api/skills/${req.user.agentToken}/SKILL.md${lang === 'en' ? '?lang=en' : ''}`;
-  res.json({ markdown, oneLinePrompt, skillUrl });
+  const oneLinePrompt = generateOneLinePrompt(req.user, baseUrl, lang, skillUrl);
+  const envSnippet = `export BUMPAI_AGENT_TOKEN="${req.user.agentToken}"`;
+  res.json({ markdown, oneLinePrompt, skillUrl, envSnippet, oneTimeExpiresInSec: 600 });
 });
 
-// Public URL for external AI agents to fetch directly via curl / web fetch
-app.get('/api/skills/:agentToken/SKILL.md', (req, res) => {
+// Single-use, 10-minute expiring SKILL.md link (returns secret-free SKILL.md and self-destructs after 1 fetch)
+app.get('/api/skills/once/:code/SKILL.md', (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-  const user = store.findUserByAgentToken(req.params.agentToken);
-  if (!user) return res.status(404).type('text/plain').send('# Invalid or expired BumpAI Agent Token\n');
+  pruneOneTimeSkillLinks();
+  const entry = oneTimeSkillLinks.get(req.params.code);
+  if (!entry || Date.now() > entry.expiresAt) {
+    oneTimeSkillLinks.delete(req.params.code);
+    return res
+      .status(410)
+      .type('text/plain; charset=utf-8')
+      .send('# This one-time BumpAI SKILL.md link has expired or already been used.\n# Please generate a fresh link at https://bumpai.bond\n');
+  }
+  oneTimeSkillLinks.delete(req.params.code);
+  const user = store.data.users.find((u) => u.id === entry.userId);
+  if (!user) return res.status(404).type('text/plain').send('# User not found\n');
   const baseUrl = getBaseUrl(req);
-  const lang = req.query.lang === 'zh' ? 'zh' : 'en';
+  const lang = req.query.lang === 'zh' ? 'zh' : req.query.lang === 'en' ? 'en' : entry.lang;
   res.type('text/markdown; charset=utf-8').send(generateSkillMarkdown(user, baseUrl, lang));
+});
+
+// Retired permanent tokenized URL (prevent token replay from logs/history/shared links)
+app.get('/api/skills/:agentToken/SKILL.md', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  return res
+    .status(410)
+    .type('text/plain; charset=utf-8')
+    .send('# Permanent tokenized SKILL.md URLs have been retired for security.\n# Export a secret-free SKILL.md and one-time setup link at https://bumpai.bond\n');
 });
 
 // --- Agent Handshake ---
