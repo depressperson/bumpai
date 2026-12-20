@@ -504,6 +504,92 @@ app.post('/api/auth/token/reset', requireUser, (req, res) => {
   res.json({ user: store.sanitizeUser(req.user) });
 });
 
+// --- 1-Click Zero-Copy Device Auth (for DeepSeek Harness / CLI Plugins) ---
+const deviceAuthSessions = new Map(); // code -> { secret, clientName, status, agentToken, username, displayName, expiresAt }
+
+function pruneDeviceAuthSessions() {
+  const now = Date.now();
+  for (const [code, item] of deviceAuthSessions.entries()) {
+    if (now > item.expiresAt) deviceAuthSessions.delete(code);
+  }
+}
+
+app.post('/api/auth/device/start', authRateLimit, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  pruneDeviceAuthSessions();
+  const clientName = String(req.body?.clientName || 'DeepSeek Harness').trim().slice(0, 60) || 'DeepSeek Harness';
+  const code = `dev_${crypto.randomBytes(12).toString('hex')}`;
+  const secret = crypto.randomBytes(24).toString('hex');
+  const expiresAt = Date.now() + 10 * 60 * 1000;
+  deviceAuthSessions.set(code, {
+    secret,
+    clientName,
+    status: 'pending',
+    agentToken: null,
+    username: null,
+    displayName: null,
+    expiresAt,
+  });
+  const baseUrl = getBaseUrl(req);
+  res.json({
+    code,
+    secret,
+    clientName,
+    verifyUrl: `${baseUrl}/?deviceCode=${encodeURIComponent(code)}`,
+    expiresInSeconds: 600,
+  });
+});
+
+app.post('/api/auth/device/approve', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  pruneDeviceAuthSessions();
+  const code = String(req.body?.code || '').trim();
+  const entry = deviceAuthSessions.get(code);
+  if (!entry || Date.now() > entry.expiresAt) {
+    return res.status(410).json({ error: '授权链接已失效，请回到插件重新发起授权' });
+  }
+  if (entry.status !== 'pending') {
+    return res.status(409).json({ error: '该授权码已使用' });
+  }
+  entry.status = 'approved';
+  entry.agentToken = req.user.agentToken;
+  entry.username = req.user.username;
+  entry.displayName = req.user.displayName;
+  req.user.aiConnected = true;
+  req.user.aiClientName = entry.clientName;
+  req.user.lastSeenAt = new Date().toISOString();
+  store.save();
+  res.json({ ok: true, clientName: entry.clientName });
+});
+
+app.get('/api/auth/device/poll', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, private');
+  pruneDeviceAuthSessions();
+  const code = String(req.query?.code || '').trim();
+  const secret = String(req.query?.secret || '').trim();
+  const entry = deviceAuthSessions.get(code);
+  if (!entry || Date.now() > entry.expiresAt) {
+    return res.status(410).json({ status: 'expired' });
+  }
+  const a = Buffer.from(entry.secret);
+  const b = Buffer.from(secret);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(403).json({ error: 'Invalid device secret' });
+  }
+  if (entry.status !== 'approved') {
+    return res.json({ status: 'pending' });
+  }
+  // Single-use: consume immediately once retrieved by the polling plugin
+  const payload = {
+    status: 'approved',
+    agentToken: entry.agentToken,
+    username: entry.username,
+    displayName: entry.displayName,
+  };
+  deviceAuthSessions.delete(code);
+  res.json(payload);
+});
+
 // --- Password Reset (Email Code) ---
 app.post('/api/auth/reset-password/send-code', codeRateLimit, async (req, res) => {
   const check = validateEmailAddress(req.body?.email);

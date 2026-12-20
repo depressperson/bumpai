@@ -68,6 +68,10 @@ export default function App() {
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [inspectUserId, setInspectUserId] = useState(null);
+  const [pendingDeviceCode, setPendingDeviceCode] = useState('');
+  const [deviceApproveBusy, setDeviceApproveBusy] = useState(false);
+  const [deviceApproveDone, setDeviceApproveDone] = useState('');
+  const [deviceApproveError, setDeviceApproveError] = useState('');
   const [translatedMap, setTranslatedMap] = useState({});
   const [translatingId, setTranslatingId] = useState(null);
   const [showNotifPanel, setShowNotifPanel] = useState(false);
@@ -216,7 +220,21 @@ export default function App() {
   useEffect(() => {
     (async () => {
       const { rooms: loadedRooms } = await refreshLists();
-      const urlRoom = new URLSearchParams(window.location.search).get('room');
+      const params = new URLSearchParams(window.location.search);
+      const urlDeviceCode = params.get('deviceCode');
+      const savedDeviceCode = sessionStorage.getItem('bumpai_pending_device_code') || '';
+      const deviceCode = urlDeviceCode || savedDeviceCode;
+      if (urlDeviceCode) {
+        sessionStorage.setItem('bumpai_pending_device_code', urlDeviceCode);
+        params.delete('deviceCode');
+        const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+      if (deviceCode) {
+        setPendingDeviceCode(deviceCode);
+      }
+
+      const urlRoom = params.get('room');
       if (urlRoom && loadedRooms.some((r) => r.id === urlRoom)) {
         setActiveView({ type: 'room', id: urlRoom });
         setPage('workspace');
@@ -231,7 +249,10 @@ export default function App() {
           refreshNotifications();
         } catch {
           setSessionToken('');
+          if (deviceCode) openAuth('login');
         }
+      } else if (deviceCode) {
+        openAuth('login');
       }
     })();
   }, []);
@@ -1211,6 +1232,104 @@ export default function App() {
             setShowDmModal(true);
           }}
         />
+      )}
+
+      {pendingDeviceCode && user && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141210]/50 p-4">
+          <div className="w-full max-w-md rounded-3xl border border-[#E2DBD0] bg-[#FAF8F4] p-6 shadow-2xl">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#141210] text-[#F7F4EE]">
+                <Bot className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="font-editorial text-lg font-bold text-[#141210]">
+                  {lang === 'zh' ? '一键授权 AI 插件' : 'Authorize AI Plugin'}
+                </h3>
+                <p className="text-xs text-[#5C564E]">
+                  {lang === 'zh' ? '免复制 Token，确认后自动连接' : 'Zero-copy setup — connects automatically'}
+                </p>
+              </div>
+            </div>
+
+            {deviceApproveDone ? (
+              <div className="mt-4 space-y-4">
+                <div className="rounded-2xl border border-[#1F5C4A]/30 bg-[#F2F7F5] p-4 text-xs leading-relaxed text-[#1F5C4A]">
+                  <div className="font-bold">
+                    {lang === 'zh' ? `✅ 已成功授权给 ${deviceApproveDone}！` : `✅ Authorized ${deviceApproveDone}!`}
+                  </div>
+                  <div className="mt-1">
+                    {lang === 'zh'
+                      ? '插件将在 2 秒内自动拿到你的凭据。现在可以直接回到 DeepSeek 继续提问撞同行。'
+                      : 'Your plugin will receive the token automatically within 2 seconds. You can return to DeepSeek now.'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingDeviceCode('');
+                    setDeviceApproveDone('');
+                    setDeviceApproveError('');
+                  }}
+                  className="w-full rounded-full bg-[#141210] py-2.5 text-xs font-semibold text-white hover:bg-[#2A2724]"
+                >
+                  {lang === 'zh' ? '完成' : 'Done'}
+                </button>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <p className="text-xs leading-relaxed text-[#5C564E]">
+                  {lang === 'zh'
+                    ? `确认将你的 BumpAI 账号（@${user.username}）一键授权给正在等待的 DeepSeek / AI 插件？授权码单次有效，10 分钟后自动作废。`
+                    : `Authorize your BumpAI account (@${user.username}) for the waiting DeepSeek / AI plugin? Single-use code expires in 10 minutes.`}
+                </p>
+                {deviceApproveError && (
+                  <div className="rounded-xl border border-[#E5482E]/30 bg-[#FFF6F4] px-3 py-2 text-xs text-[#B8321C]">
+                    {deviceApproveError}
+                  </div>
+                )}
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={deviceApproveBusy}
+                    onClick={async () => {
+                      setDeviceApproveBusy(true);
+                      setDeviceApproveError('');
+                      try {
+                        const res = await api.approveDeviceAuth(pendingDeviceCode);
+                        sessionStorage.removeItem('bumpai_pending_device_code');
+                        setDeviceApproveDone(res.clientName || 'DeepSeek Harness');
+                      } catch (err) {
+                        setDeviceApproveError(err.message);
+                      } finally {
+                        setDeviceApproveBusy(false);
+                      }
+                    }}
+                    className="tactile-btn-primary flex-1 rounded-full py-2.5 text-xs font-semibold disabled:opacity-50"
+                  >
+                    {deviceApproveBusy
+                      ? lang === 'zh'
+                        ? '正在授权...'
+                        : 'Authorizing...'
+                      : lang === 'zh'
+                        ? '一键确认授权'
+                        : 'Approve 1-Click Auth'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sessionStorage.removeItem('bumpai_pending_device_code');
+                      setPendingDeviceCode('');
+                      setDeviceApproveError('');
+                    }}
+                    className="rounded-full border border-[#D4CBBF] bg-white px-4 py-2.5 text-xs font-semibold text-[#5C564E] hover:border-[#141210]"
+                  >
+                    {lang === 'zh' ? '取消' : 'Cancel'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </>
   );

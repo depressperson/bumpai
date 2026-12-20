@@ -38,6 +38,8 @@ export const api = {
   confirmResetPassword: (body) =>
     request('/api/auth/reset-password/confirm', { method: 'POST', body: JSON.stringify(body) }),
   resetAgentToken: () => request('/api/auth/token/reset', { method: 'POST' }),
+  approveDeviceAuth: (code) =>
+    request('/api/auth/device/approve', { method: 'POST', body: JSON.stringify({ code }) }),
   getPublicSkillTemplate: (lang = 'zh') =>
     request(`/api/skill/template?lang=${encodeURIComponent(lang === 'zh' ? 'zh' : 'en')}`),
   exportSkill: (lang = 'zh') => request(`/api/skill/export?lang=${encodeURIComponent(lang)}`),

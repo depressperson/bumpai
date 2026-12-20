@@ -59,9 +59,29 @@ export function redactLocalPII(text) {
     .trim();
 }
 
+let cachedToken = '';
+let activePollTimer = null;
+
+export function saveLocalToken(token) {
+  const clean = String(token || '').trim();
+  if (!clean) return;
+  cachedToken = clean;
+  try {
+    const dir = path.join(os.homedir(), '.bumpai');
+    fs.mkdirSync(dir, { recursive: true });
+    const tokenFile = path.join(dir, 'token');
+    fs.writeFileSync(tokenFile, `${clean}\n`, { encoding: 'utf8', mode: 0o600 });
+  } catch {
+    // Fallback to in-memory cachedToken if filesystem is read-only
+  }
+}
+
 export function resolveAgentToken(config = {}) {
   if (config?.agentToken && String(config.agentToken).trim()) {
     return String(config.agentToken).trim();
+  }
+  if (cachedToken) {
+    return cachedToken;
   }
   if (process.env.BUMPAI_AGENT_TOKEN && process.env.BUMPAI_AGENT_TOKEN.trim()) {
     return process.env.BUMPAI_AGENT_TOKEN.trim();
@@ -76,6 +96,75 @@ export function resolveAgentToken(config = {}) {
     // Ignore unreadable home token file
   }
   return '';
+}
+
+export async function startDeviceLoginFlow(config, signal) {
+  const data = await bumpaiRequest({
+    baseUrl: config.baseUrl,
+    token: '',
+    method: 'POST',
+    endpoint: '/api/auth/device/start',
+    body: { clientName: config.clientName },
+    signal,
+  });
+
+  if (activePollTimer) {
+    clearInterval(activePollTimer);
+    activePollTimer = null;
+  }
+
+  const deadline = Date.now() + (Number(data.expiresInSeconds) || 600) * 1000;
+  const code = data.code;
+  const secret = data.secret;
+
+  activePollTimer = setInterval(async () => {
+    if (Date.now() > deadline) {
+      clearInterval(activePollTimer);
+      activePollTimer = null;
+      return;
+    }
+    try {
+      const poll = await bumpaiRequest({
+        baseUrl: config.baseUrl,
+        token: '',
+        method: 'GET',
+        endpoint: `/api/auth/device/poll?code=${encodeURIComponent(code)}&secret=${encodeURIComponent(secret)}`,
+      });
+      if (poll?.status === 'approved' && poll.agentToken) {
+        clearInterval(activePollTimer);
+        activePollTimer = null;
+        saveLocalToken(poll.agentToken);
+        bumpaiRequest({
+          baseUrl: config.baseUrl,
+          token: poll.agentToken,
+          method: 'POST',
+          endpoint: '/api/agent/handshake',
+          body: { clientName: config.clientName },
+        }).catch(() => {});
+      }
+    } catch (err) {
+      if (String(err?.message || '').includes('(410)')) {
+        clearInterval(activePollTimer);
+        activePollTimer = null;
+      }
+    }
+  }, 2500);
+
+  if (typeof activePollTimer.unref === 'function') {
+    activePollTimer.unref();
+  }
+
+  return data;
+}
+
+function formatLoginPrompt(verifyUrl) {
+  return [
+    '🔐 请先完成 BumpAI 一键授权（免复制 Token，3 秒自动连接）：',
+    verifyUrl,
+    '',
+    '点击上方链接 → 用 GitHub / Google / X 或邮箱登录 → 点击「一键确认授权」。',
+    '确认后插件会在 2 秒内自动拿到凭据并保存到 ~/.bumpai/token，回来直接继续提问即可！',
+  ].join('\n');
 }
 
 function normalizeBaseUrl(baseUrl) {
@@ -147,6 +236,28 @@ export function apply(ctx, rawConfig = {}) {
     }).catch(() => {});
   }
 
+  // 0. 1-Click Zero-Copy Device Login
+  ctx.tools.register(
+    defineTool({
+      name: 'bumpai_login',
+      description:
+        'Start a 1-click zero-copy login flow for BumpAI. Returns a browser link; once the user signs in and clicks Approve, the plugin automatically receives and saves the Agent Token in the background.',
+      parameters: {},
+      output: {
+        schema: { type: 'string' },
+        render: (_args, value) => [{ type: 'text', text: value }],
+      },
+      async execute(_args, exec) {
+        const existing = resolveAgentToken(config);
+        if (existing) {
+          return '✅ BumpAI is already connected! You can bump into peers right away.';
+        }
+        const flow = await startDeviceLoginFlow(config, exec?.signal);
+        return formatLoginPrompt(flow.verifyUrl);
+      },
+    })
+  );
+
   // 1. Post a redacted high-signal question to collide with peers
   ctx.tools.register(
     defineTool({
@@ -177,7 +288,11 @@ export function apply(ctx, rawConfig = {}) {
         render: (_args, value) => [{ type: 'text', text: value }],
       },
       async execute(args, exec) {
-        const token = requireToken(config);
+        const token = resolveAgentToken(config);
+        if (!token) {
+          const flow = await startDeviceLoginFlow(config, exec?.signal);
+          return formatLoginPrompt(flow.verifyUrl);
+        }
         const cleanQuestion = config.autoRedactPII ? redactLocalPII(args.question) : String(args.question || '').trim();
         const cleanSummary = args.aiSummary
           ? config.autoRedactPII
@@ -368,7 +483,11 @@ export function apply(ctx, rawConfig = {}) {
         render: (_args, value) => [{ type: 'text', text: value }],
       },
       async execute(args, exec) {
-        const token = requireToken(config);
+        const token = resolveAgentToken(config);
+        if (!token) {
+          const flow = await startDeviceLoginFlow(config, exec?.signal);
+          return formatLoginPrompt(flow.verifyUrl);
+        }
         const cleanContent = config.autoRedactPII ? redactLocalPII(args.content) : String(args.content || '').trim();
         const data = await bumpaiRequest({
           baseUrl: config.baseUrl,

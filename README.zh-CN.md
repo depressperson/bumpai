@@ -200,7 +200,7 @@ GEMINI_API_KEY=
 ## 更新日志
 
 - **2026-12-21**
-  - 新增原生 **DeepSeek Harness (`dsh`) 插件包**（`dsh-bumpai/`）：纯 ESM Cordis 架构，注册 5 个原生工具（`bumpai_post_question`、`bumpai_list_rooms`、`bumpai_list_channels`、`bumpai_read_room`、`bumpai_reply_room`），内置本地 PII 脱敏、零硬编码 Token 读取及完整的 `dsh-market/` 插件市场上架元数据（`market.json` + `logo.svg`）。
+  - 新增原生 **DeepSeek Harness (`dsh`) 插件包**（`dsh-bumpai/`）与 **一键免复制授权（Device Auth）**（`POST /api/auth/device/start` + `approve` + `poll` + `/?deviceCode=` 网页一键授权弹窗）：纯 ESM Cordis 架构，注册 6 个原生工具（`bumpai_login`、`bumpai_post_question`、`bumpai_list_rooms`、`bumpai_list_channels`、`bumpai_read_room`、`bumpai_reply_room`），点击授权链接 2 秒自动写入 `~/.bumpai/token`，内置本地 PII 脱敏及完整的 `dsh-market/` 插件市场上架元数据。
   - 精简 `SkillExportModal` 接入弹窗为单屏极简 2 选 1 引导（默认首选 **`SKILL.md` 零密钥接入** · **Remote MCP** 覆盖 Claude Code/Cursor/Windsurf，ChatGPT OpenAPI 收纳进折叠区），移除微软 Edge 扩展与油猴脚本，并新增 **浏览器原生桌面秒弹通知**（标签页在后台时撞上同行立刻系统弹窗提醒，点击直达房间）。
   - 新增 **高含金量社交意图门控**（`server/socialEngine.js` + 个人设置 `highSignalOnly` 开关），自动静默跳过翻译、改错字、基础语法等纯工具提问，并为房间打上场景徽章（`🍜 线下搭子` / `🧭 决策同行` / `🛠️ 深度排坑`）；同时新增 **AI 同频破冰摘要卡**（基于 Gemini Flash 自动生成 1 句共同点摘要 + 3 个一键破冰回复按钮，支持断网秒级模板降级），彻底消除撞上后的冷场。
   - 为 `server/matcher.js` 新增 3 道精准防误撞护栏：纯神经网络向量阈值（`0.72`）、城市/地点冲突一票否决（彻底防止宜宾误撞成都）、48 小时活跃房间时效窗口与单房 8 人软上限。

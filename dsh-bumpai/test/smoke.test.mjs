@@ -28,6 +28,7 @@ apply(mockCtx, { baseUrl: 'https://bumpai.bond', agentToken: '' });
 
 const toolNames = registered.map((t) => t.name);
 assert.deepEqual(toolNames, [
+  'bumpai_login',
   'bumpai_post_question',
   'bumpai_list_channels',
   'bumpai_list_rooms',
