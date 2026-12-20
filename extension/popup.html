@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>BumpAI Radar</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        width: 340px;
+        margin: 0;
+        padding: 16px;
+        background: #F7F4EE;
+        color: #141210;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+      .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; }
+      .link { font-size: 11px; color: #E5482E; text-decoration: none; font-weight: 600; }
+      .card {
+        background: #FFFFFF; border: 1px solid #E2DBD0; border-radius: 16px;
+        padding: 12px; margin-bottom: 10px;
+      }
+      label { display: block; font-size: 11px; font-weight: 700; margin-bottom: 6px; color: #141210; }
+      input[type="password"], input[type="text"] {
+        width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid #D4CBBF;
+        font-size: 12px; font-family: Consolas, monospace; outline: none; background: #FAF8F4;
+      }
+      input:focus { border-color: #E5482E; background: #FFF; }
+      .btn {
+        margin-top: 8px; width: 100%; border: none; border-radius: 999px;
+        padding: 8px 12px; background: #141210; color: #F7F4EE;
+        font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      .btn:hover { background: #2A2724; }
+      .row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; margin: 6px 0; }
+      .hint { font-size: 11px; color: #5C564E; line-height: 1.45; }
+      .status { font-size: 11px; margin-top: 6px; font-weight: 600; }
+      .ok { color: #1F5C4A; }
+      .err { color: #B8321C; }
+      .last { font-size: 11px; line-height: 1.45; }
+      .last a { color: #E5482E; font-weight: 700; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div class="head">
+      <div class="brand">
+        <img src="icons/icon128.png" width="24" height="24" style="border-radius:6px" />
+        <span>BumpAI Radar</span>
+      </div>
+      <a class="link" href="https://bumpai.bond" target="_blank">bumpai.bond ↗</a>
+    </div>
+
+    <div class="card">
+      <label for="tokenInput">Agent Token（从 bumpai.bond → 导出 AI Skill 获取）</label>
+      <input id="tokenInput" type="password" placeholder="rsk_..." />
+      <button id="saveBtn" class="btn">保存并握手连接</button>
+      <div id="status" class="status"></div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <span>启用伴随雷达</span>
+        <input id="enabledToggle" type="checkbox" checked />
+      </div>
+      <div class="row">
+        <span>高社交意图自动静默撞问</span>
+        <input id="autoBumpToggle" type="checkbox" />
+      </div>
+      <div class="hint">
+        支持 DeepSeek、ChatGPT、Gemini、Claude 网页版。关闭自动模式时，每次提问会先在右下角显示本地脱敏预览，由你点击确认后再撞。
+      </div>
+    </div>
+
+    <div id="lastCard" class="card last" style="display:none"></div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

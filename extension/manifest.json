@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "BumpAI Radar — AI Social Companion",
+  "version": "1.0.0",
+  "description": "Ask questions in DeepSeek, ChatGPT, Gemini, or Claude as usual — BumpAI Radar redacts PII locally and matches peers asking the same thing.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://bumpai.bond/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "BumpAI Radar",
+    "default_icon": {
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chat.deepseek.com/*",
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://gemini.google.com/*",
+        "https://claude.ai/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
